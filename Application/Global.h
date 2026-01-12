@@ -141,8 +141,6 @@ typedef struct
     uint32_t stagedowndelaycounter;
     uint8_t isstaging;
     uint8_t ismodulating;
-    
-    
     //store other data, time on, number of times active, last run time
 }elementStatus_st;
 
@@ -222,7 +220,7 @@ typedef struct
     float estGPM;           /* estimated GPM ***Obsoleted 06/05/24 due to inaccuracies */
     float estBTU;           /* estimated instantaneous BTU production */
     errors_st errors;       /* struct for system errors */ 
-    
+    activeStatus_et one_second; // one second flag ON = one second has passed
 }GlobalStatus;
 
 typedef struct

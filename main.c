@@ -132,10 +132,10 @@ int main(void)
     DIP3_SetInterruptHandler(SetZone2Temp);
     DIP4_SetInterruptHandler(dip4_isr);
 
-    ReadInputs();
+//    ReadInputs();
     controlInitialize(); //initialize interrupts for control loop
-    Reset_Seq();    // go run reset sequence in Misc.c
-    ReadInputs();
+//    Reset_Seq();    // go run reset sequence in Misc.c
+//    ReadInputs();
     initializeElementTypes();
     //ReadInputs(); // go read inputs, set flags and LEDs accordinglReadZone1TempeadSw1();  // get heat set point 
      
@@ -149,10 +149,9 @@ int main(void)
        
     while (1)
     {   
-        controlTasks(); //Main control tasks
+        controlTasks(); //Main control loop
         
-        // Clear WDT
-        ClrWdt();
+        ClrWdt();  // Clear Watch dog
         
         if(global.boilerModelSelected != global.boilerModel)
         {

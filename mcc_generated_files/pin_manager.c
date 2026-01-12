@@ -148,13 +148,11 @@ void PIN_MANAGER_Initialize (void)
      ***************************************************************************/
     __builtin_write_OSCCONL(OSCCON & 0xbf); // unlock PPS
 
-    RPOR14bits.RP29R = 0x0003;    //RB15->UART1:U1TX
-    RPOR4bits.RP8R = 0x0022;    //RB8->MCCP7:OCM7A
-    RPOR8bits.RP17R = 0x0005;    //RF5->UART2:U2TX
-    RPINR19bits.U2RXR = 0x0010;    //RF3->UART2:U2RX
     RPOR16bits.RP33R = 0x0007;    //RD7->SPI1:SDO1
-    RPOR3bits.RP7R = 0x0024;    //RB7->MCCP8:OCM8A
+    RPOR8bits.RP17R = 0x0005;    //RF5->UART2:U2TX
     RPINR18bits.U1RXR = 0x000A;    //RF4->UART1:U1RX
+    RPOR14bits.RP29R = 0x0003;    //RB15->UART1:U1TX
+    RPINR19bits.U2RXR = 0x0010;    //RF3->UART2:U2RX
 
     __builtin_write_OSCCONL(OSCCON | 0x40); // lock PPS
     

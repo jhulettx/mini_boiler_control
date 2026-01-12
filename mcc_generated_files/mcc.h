@@ -51,19 +51,17 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "uart2.h"
-#include "uart1.h"
-#include "mccp8_compare.h"
-#include "tmr5.h"
-#include "tmr4.h"
-#include "adc1.h"
-#include "spi1.h"
-#include "tmr2.h"
-#include "tmr1.h"
-#include "mccp7_compare.h"
-#include "dma.h"
 #include "interrupt_manager.h"
 #include "traps.h"
+#include "dma.h"
+#include "tmr5.h"
+#include "uart1.h"
+#include "uart2.h"
+#include "tmr1.h"
+#include "tmr2.h"
+#include "adc1.h"
+#include "spi1.h"
+#include "tmr4.h"
 
 #warning "This file will be removed in future MCC releases. Use system.h instead."
 

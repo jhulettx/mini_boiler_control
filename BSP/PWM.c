@@ -24,8 +24,8 @@
 
 #include <xc.h>
 #include <stdbool.h>
-#include "../mcc_generated_files/mccp8_compare.h"
-#include "../mcc_generated_files/mccp7_compare.h"
+//#include "../mcc_generated_files/mccp8_compare.h"
+//#include "../mcc_generated_files/mccp7_compare.h"
  
 //*********************************************************************************
 // Global Variables
@@ -36,16 +36,16 @@ extern elementCtrl_st ssr;
 
 void STG_SetPWMDuty(uint16_t all_stg_dutycycle)
 {
-    MCCP8_COMPARE_DualCompareValueSet(0x0, all_stg_dutycycle);
+//    MCCP8_COMPARE_DualCompareValueSet(0x0, all_stg_dutycycle);
 }
 
 void STG_SetPWMDutyToElement0(uint16_t duty)
 {
-    MCCP8_COMPARE_DualCompareValueSet(0x0000,duty);  //Modulate OCM8A
+//    MCCP8_COMPARE_DualCompareValueSet(0x0000,duty);  //Modulate OCM8A
 }
 void STG_SetPWMDutyToElement1(uint16_t duty)
 {
-    MCCP7_COMPARE_DualCompareValueSet(0x0000, duty);  //Modulate OCM7A
+//    MCCP7_COMPARE_DualCompareValueSet(0x0000, duty);  //Modulate OCM7A
 }
 
 void STGS_On(void) 
@@ -53,18 +53,18 @@ void STGS_On(void)
     
     if (ssr.element[0].elementCtrlType == _PWM && global.ismccp8Enabled == false)
     {
-        MCCP8_COMPARE_Start();
-        global.ismccp8Enabled = true;
-        //global.ismccp7Enabled = false;
-         global.pwm_on = true;
+//        MCCP8_COMPARE_Start();
+//        global.ismccp8Enabled = true;
+//        global.ismccp7Enabled = false;
+        global.pwm_on = true;
     }
 
     if (ssr.element[1].elementCtrlType == _PWM && global.ismccp7Enabled == false)
     {
-        MCCP7_COMPARE_Start();
-        global.ismccp7Enabled = true;
-        //global.ismccp8Enabled = false;
-         global.pwm_on = true;
+//        MCCP7_COMPARE_Start();
+//        global.ismccp7Enabled = true;
+//        global.ismccp8Enabled = false;
+        global.pwm_on = true;
     }
 
    
@@ -86,15 +86,15 @@ void STGS_On(void)
 
 void STGS_Off(void) 
 {    
-    MCCP8_COMPARE_Stop();
-    MCCP7_COMPARE_Stop();
+//    MCCP8_COMPARE_Stop();
+//    MCCP7_COMPARE_Stop();
     
-    global.ismccp8Enabled = false;
-    global.ismccp7Enabled = false;
+//    global.ismccp8Enabled = false;
+//    global.ismccp7Enabled = false;
     global.pwm_on = false;
     
-    for (int i = 0; i < 2; i++)
-        ssr.element[i].ismodulating = 0;
+//    for (int i = 0; i < 2; i++)
+//        ssr.element[i].ismodulating = 0;
     
 /*    if (ssr.element[0].elementCtrlType == _PWM && global.ismccp8Enabled == true)
     {

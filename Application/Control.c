@@ -67,18 +67,20 @@ static void modulatedTimeComplete(void);
 static void StartLEDSequence(void);
 static void updateGasBoiler(bool gasEnabled);
 static void SwapPWMStage ();
-void updateStagePWMDuties(float pid_output);
+uint8_t updateStagePWMDuties(float pid_output);
+static inline uint8_t round_to_nearest_10_percent(float x);
+static inline uint8_t percent10_to_on_seconds(uint8_t percent10);
+void Stage1_SoftwarePWM_10s(uint32_t ms10_counter);
 
-
-//*********************************************************************************
+//******************************************************************************
 // Application related definitions
-//*********************************************************************************
+//******************************************************************************
 #define SWITCH_DEBOUNCE_TIME_MS      10
 
-//*********************************************************************************
+//******************************************************************************
 // Global Variables
-//*********************************************************************************
-
+//******************************************************************************
+volatile uint8_t g_on_seconds_cmd = 0;
 static uint16_t stg1_duty = STG1_DUTYCYCLE;
 static uint16_t stg2_duty = STG2_DUTYCYCLE;
 static uint32_t pwmsecondcounter = 0;
@@ -104,6 +106,8 @@ static uint32_t powerled_toggle_time = 0;
 
 static unsigned long int  mLastSwapTimeMs = 0;
 static uint32_t Start_time[2]={0};
+static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
+static uint32_t previous10ms;  // previous value of ms10_counter
 
 typedef enum {
     STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
@@ -197,6 +201,7 @@ static void SwapManager()
     mLastSwapState = (STG2_PWM_STG1_STAGE == mLastSwapState) ? STG1_PWM_STG2_STAGE : STG2_PWM_STG1_STAGE;
     SwapPWMStage( mLastSwapState );    
 }
+
 /*********************************************************************
 * Function: void updateStagePWMDuties(float pid_output)
 *
@@ -207,47 +212,87 @@ static void SwapManager()
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
-void updateStagePWMDuties(float pid_output)
+uint8_t updateStagePWMDuties(float pid_output)
 {
     // Low-pass filter on the duty command ---
     // Choose a time constant tau and a sample time Ts (PID Writes here every 16ms).
     // alpha = Ts / (tau_s + Ts);
     static float duty_smooth = 0.0f;
-    const float Ts = 0.016f;       // 16ms typical
-    const float tau_s = 1.0f;      // 0.5s smoothing; increase for slower response
+//    const float Ts = 0.016f;       // 16ms typical "old value"
+    const float Ts = 1.0f;       // 1ms typical
+    const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
     const float alpha = Ts / (tau_s + Ts);
     
     // Clamp incoming PID output to 0..100 just in case
-    if (pid_output < 0.0f) pid_output = 0.0f;
-    if (pid_output > 100.0f) pid_output = 100.0f;
+    if(pid_output < 0.0f) pid_output = 0.0f;
+    if(pid_output > 100.0f) pid_output = 100.0f;
     
     // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
     duty_smooth += alpha * (pid_output - duty_smooth);
     
+    // Snap and convert to 0..10 seconds ON
+    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
+    uint8_t on_seconds = percent10_to_on_seconds(percent10);
+    
+    return on_seconds;
+    
     // --- Convert filtered % into 16-bit duty cycle ---
-    uint16_t duty = (uint16_t)((duty_smooth * 65535.0f) / 100.0f);
- //   uint16_t duty = (((uint32_t)(pid_output)) * 65535U) / 100U;
+//    uint16_t duty = (uint16_t)((duty_smooth * 65535.0f) / 100.0f);
 
-    for (int i = 0; i < 2; i++)
-    {
-        if (ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-        {
-            if (i == 0)
-            {
-                stg1_duty = duty;
-                STG_SetPWMDutyToElement0(stg1_duty);  
-            }
-            else
-            {
-                stg2_duty = duty;
-                STG_SetPWMDutyToElement1(stg2_duty);  
-            }
-        }
-    }
+//    for (int i = 0; i < 2; i++)
+//    {
+//        if (ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
+//        {
+//            if (i == 0)
+//            {
+//                stg1_duty = duty;
+//                STG_SetPWMDutyToElement0(stg1_duty);  
+//            }
+//            else
+//            {
+//                stg2_duty = duty;
+//                STG_SetPWMDutyToElement1(stg2_duty);  
+//            }
+//        }
+//    }
 }
 
+/*****************New 1/11/26 *************************************************/
+static inline uint8_t round_to_nearest_10_percent(float x)
+{
+    // Clamp
+    if (x <= 0.0f)   return 0;
+    if (x >= 100.0f) return 100;
+
+    // Nearest 10: add 5 then truncate, then snap to multiple of 10
+    int v = (int)(x + 5.0f);
+    v = (v / 10) * 10;
+
+    // Safety clamp
+    if (v < 0)   v = 0;
+    if (v > 100) v = 100;
+
+    return (uint8_t)v; // {0,10,...,100}
+}
+
+/******************New 1/11/26 ************************************************/
+static inline uint8_t percent10_to_on_seconds(uint8_t percent10)
+{
+    return (uint8_t)(percent10 / 10); // {0..10}
+}
+
+/******************New 1/11/26 ***********************************************/
+void Stage1_SoftwarePWM_10s(uint32_t ms10_counter)
+{
+    // Convert 10ms ticks -> seconds tick index, then fold into 10-second window
+//    uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
+//
+//    bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
+//    if(on)
+//        STAGE1_SetHigh();
+}
+            
 /*********************************************************************
 * Function: void controlInitialize(void)
 *
@@ -334,14 +379,27 @@ void StartLEDSequence(void)
 * Output: None
 *
 ********************************************************************/
-
 void controlTasks(void)
-{     static bool swapManagerCalled = false;
-      static uint32_t  lastPIDTime=0;
-      uint32_t CurrentTime=c_millis();
-          
+{     
+    static bool swapManagerCalled = false;
+    uint8_t onTime;
+    static uint32_t  lastPIDTime=0;
+    uint32_t CurrentTime=c_millis();
+    const float TEMP_DIFF_WITHIN_2_DEGREES = 2.0;
+    
     if(global.inTestMode == false)
-    {   const float TEMP_DIFF_WITHIN_2_DEGREES = 2.0;
+    {   
+        if((ms10_counter - previous10ms) >= 100)
+        {
+            PIDCompute(&pid); 
+//            status.one_second = ON;
+            onTime = updateStagePWMDuties(pid.output);
+//            Stage1_SoftwarePWM_10s(onTime);
+            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
+            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
+            previous10ms = ms10_counter;
+        }
+
         if(!pin.eheat) //E Heat not active, normal control
         {
             updateThermistors(); 
@@ -349,22 +407,22 @@ void controlTasks(void)
             pid.setpoint = updateSystemSetpoint();
             updateWarmWeather();
             
-            pid.input = status.supplyTemp;
-            if(global.SupplySensorOk == true)
-            {   
-                if((CurrentTime-lastPIDTime)>=16)
-                {
-                    PIDCompute(&pid);     
-                    lastPIDTime=CurrentTime;
-                }    
-            }
-            else
-            {
-                pid.output = 00.0;
-            }
+//            pid.input = status.supplyTemp;
+//            if(global.SupplySensorOk == true)
+//            {   
+//                if((CurrentTime-lastPIDTime)>=16)
+//                {
+//                    PIDCompute(&pid);     
+//                    lastPIDTime=CurrentTime;
+//                }    
+//            }
+//            else
+//            {
+//                pid.output = 00.0;
+//            }
 
-           updateStagePWMDuties(pid.output);
-
+           
+                      
             if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) 
                     && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone|| global.pump2prepurgedone) && (status.warmwxactivated == OFF))
             {    
@@ -399,20 +457,20 @@ void controlTasks(void)
                                 }
                                 if((c_millis()-Start_time[i])>=10000)
                                 {
-                                    manSSR(i, 1);         
+                                    manSSR(i, 1);  // go turn on relay stage       
                                     ssr.element[i].isstaging = 1;
                                  // Start_time=0;
                                 }
                                 else
                                 {
-                                    manSSR(i, 0);         
+                                    manSSR(i, 0); // go turn off relay stage     
                                     ssr.element[i].isstaging = 0;
                                 }
                             }
                             else
                             {
                                 Start_time[i]=0;
-                                manSSR(i, 0);         
+                                manSSR(i, 0);  // go turn off relay stage       
                                 ssr.element[i].isstaging = 0;
                             }
                             if((pid.output)<=0.0)
@@ -479,9 +537,9 @@ void controlTasks(void)
                 }
                 else
                 {
-                pid.output = 100.0;
-                updateStagePWMDuties(pid.output);
-                //STGS_On(); 
+                    pid.output = 100.0;
+                    updateStagePWMDuties(pid.output);
+                    //STGS_On(); 
 
                 int i;
                 for(i = 0; i < 2; i++)
@@ -493,28 +551,28 @@ void controlTasks(void)
                     if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
                     {   
                         if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
-                            {    if(Start_time[i]==0)
-                                { 
-                                    Start_time[i]=c_millis();
-                                }
-                                if((c_millis()- Start_time[i])>=10000)
-                                {
-                                  manSSR(i, 1);         
-                                  ssr.element[i].isstaging = 1;
-                                  //Start_time=0;
-                                }
-                                else
-                                {
-                                    manSSR(i, 0);         
-                                  ssr.element[i].isstaging = 0;
-                                }
+                        {    if(Start_time[i]==0)
+                            { 
+                                Start_time[i]=c_millis();
+                            }
+                            if((c_millis()- Start_time[i])>=10000)
+                            {
+                              manSSR(i, 1);         
+                              ssr.element[i].isstaging = 1;
+                              //Start_time=0;
                             }
                             else
                             {
-                                Start_time[i]=0;
                                 manSSR(i, 0);         
-                                ssr.element[i].isstaging = 0;
+                              ssr.element[i].isstaging = 0;
                             }
+                        }
+                        else
+                        {
+                            Start_time[i]=0;
+                            manSSR(i, 0);         
+                            ssr.element[i].isstaging = 0;
+                        }
                             if((pid.output)<=0.0)
                             {
                                 for(int i = 0; i < 2; i++)
@@ -555,7 +613,7 @@ void controlTasks(void)
     {
         updateThermistors(); //continually update thermistor readings if in test mode
     }
-}
+}  // END of controlTasks
 
 /*********************************************************************
 * Function: void millis_isr(void)
@@ -611,44 +669,6 @@ static void debounceISR(void)
     }
 }
 
-/**
- * @brief GPM Estimation. *Not accurate unless power (heat) to elements applied
- * Obsoleting due to inaccuracies. Maintaining commented code for possible future use
- */
-//static void estimate_gpm(void)
-//{
-//    int power = getBoilerPower(model.modelName);
-//    int modelType = getModelType(model.modelName);
-//    switch(modelType)
-//    {
-//        case EMB_R:
-//            status.estBTU = ((outputs.stg1 + outputs.stg2)/2)* ((float)power * 1000.0);
-//            break;
-//        case EMB_M:
-//            if(outputs.pump1 || outputs.pump2)
-//            {
-//                if((pin.w1_stat || pin.w2_stat) && (pid.output > 0.0)) //pump on and element heating
-//                {
-//                    status.estBTU = (pid.output/100.0) * ((float)power * 1000.0);
-//                }
-//                else
-//                {
-//                    status.estBTU = status.estBTU; //last known estBTU production
-//                }
-//            }
-//            else
-//            {
-//                status.estBTU = 0;
-//            }
-//            break;
-//        default: 
-//            break;
-//    }
-//    
-//    float deltaT = status.supplyTemp - status.returnTemp;
-//    
-//    status.estGPM = status.estBTU / (deltaT * 500);
-//}
 
 /**
  * @brief update Status LED to proper color
@@ -764,6 +784,7 @@ static void updateGasBoiler(bool gasEnabled)
 ********************************************************************/
 void adc_isr(void)
 {    
+    ms10_counter++;
     ADC1_SoftwareTriggerDisable(); 
 }
 
@@ -781,47 +802,6 @@ float rollingAverage(float newValue, float* samples, uint8_t* index) {
     return sum / NUM_SAMPLES;
 }
 
-
-/*********************************************************************
-* Function: static void updateThermistors(void)
-*
-* Overview: Reads the value of the Thermistors to update the PID Control Loop.
-*
-* PreCondition: None
-*
-* Input:  None
-*
-* Output: None
-*
-********************************************************************/
-//void updateThermistors(void)
-//{
-//    if(ADC1_IsConversionComplete(Inlet_Temp))
-//    {
-//        status.returnTemp = (updateThermistorValues(Inlet_Temp));
-//        status.supplyTemp = (updateThermistorValues(Outlet_Temp));
-//        status.outsideTemp = (updateThermistorValues(Outside_Temp));
-//        status.internalTemp = (estimateInternalTemperature(Outlet_Temp, Inlet_Temp));
-//    } 
-//
-//
-//      
-//    static time_t lastSentTime = 0;
-//    time_t currentTime = c_millis() / 100;  // Assuming c_millis() returns time in milliseconds
-//
-//    // Reset count if it's a new day
-//    if (currentTime > lastSentTime)
-//    {
-//        DEBUG_PRINT("RT = %.1f ?F, %d ", status.returnTemp, ADC1_ConversionResultGet(Inlet_Temp));
-//        DEBUG_PRINT("ST = %.1f ?F, %d ", status.supplyTemp, ADC1_ConversionResultGet(Outlet_Temp));
-//        DEBUG_PRINT("OT = %.1f ?F, %d \r\n", status.outsideTemp, ADC1_ConversionResultGet(Outside_Temp));
-////        DEBUG_PRINT("1ST = %.1f ?F ", config.temps[ZONE1].zoneSetPointTemp);
-////        DEBUG_PRINT("2ST = %.1f ?F ", config.temps[ZONE2].zoneSetPointTemp);
-////        DEBUG_PRINT("SP = %.2f ?F ", pid.setpoint);
-////        DEBUG_PRINT("PID = %.2f% \r\n", pid.output);
-//        lastSentTime = currentTime;   
-//    }
-//}  
 
 void updateThermistors(void) {
     static float inletTempSamples[NUM_SAMPLES] = {0};
