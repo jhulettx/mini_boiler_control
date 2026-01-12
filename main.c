@@ -100,7 +100,7 @@ void PIDSetup(void){
                          Main application
  **************************************************************/
 int main(void)
-{
+ {
     float readValue_f32 = 0.0;
     int32_t readValue_s32 = 0;
     
@@ -149,8 +149,8 @@ int main(void)
        
     while (1)
     {   
-        controlTasks(); //Main control loop
-        
+//        controlTasks(); //Main control loop
+        testing(); // ## delete after testing ##
         ClrWdt();  // Clear Watch dog
         
         if(global.boilerModelSelected != global.boilerModel)

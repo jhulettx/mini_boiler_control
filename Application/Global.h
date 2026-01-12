@@ -199,7 +199,6 @@ typedef struct
     bool SupplySensorOk;
     bool gasboilerenabled;
     
-    
     int8_t pump1prepurgedone;  //pump has pre-purged
     int8_t pump2prepurgedone;  //pump has pre-purged
     
@@ -221,6 +220,7 @@ typedef struct
     float estBTU;           /* estimated instantaneous BTU production */
     errors_st errors;       /* struct for system errors */ 
     activeStatus_et one_second; // one second flag ON = one second has passed
+    interruptStatus_et _PWM; // ACTIVE = PWM is running
 }GlobalStatus;
 
 typedef struct

@@ -23,6 +23,7 @@
 #define STG2_DUTYCYCLE              65535
 #define LED_TOGGLE_TIME_MS          300 //300 ms
 #define LED_TOGGLE_TIME_SLOW        500 //500 ms
+#define dutyCycle                   10  // 10 seconds
 
 #ifdef QC
 #define PWM_FULL_DELAY_TIME_MS      10 //QC value
@@ -39,6 +40,10 @@ void adc_isr(void);
 void c_millis_isr(void);
 unsigned long int c_millis(void);
 float outdoorReset (float targetTemp, uint8_t efficiency);
+//uint8_t updateStagePWMDuties(float pid_output)
+void testing(void);
+uint8_t TestPwm(float pid_output);
+void PWMduty(void);
 
 #ifdef	__cplusplus
 extern "C" {

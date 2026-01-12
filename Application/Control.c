@@ -108,12 +108,17 @@ static unsigned long int  mLastSwapTimeMs = 0;
 static uint32_t Start_time[2]={0};
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
+uint8_t onTime;
+bool busy;  // 1 = we are doing a pwm cycle
+uint8_t timeOn; // how long the stage stays on
+uint8_t duty;   // duty cycle timer
 
 typedef enum {
     STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
 } SwapState_t;
 
 static SwapState_t mLastSwapState = STG1_PWM_STG2_STAGE;
+
 /*********************************************************************
 * Function: void initializeElementTypes(void)
 *
@@ -204,7 +209,7 @@ static void SwapManager()
 
 /*********************************************************************
 * Function: void updateStagePWMDuties(float pid_output)
-*
+* Modified by: Jeff H
 * Overview: Update the duty cycle
 *
 * PreCondition: None
@@ -220,7 +225,7 @@ uint8_t updateStagePWMDuties(float pid_output)
     // alpha = Ts / (tau_s + Ts);
     static float duty_smooth = 0.0f;
 //    const float Ts = 0.016f;       // 16ms typical "old value"
-    const float Ts = 1.0f;       // 1ms typical
+    const float Ts = 1.0f;       // 1 second #this could be wrong#
     const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
     const float alpha = Ts / (tau_s + Ts);
     
@@ -366,6 +371,105 @@ void StartLEDSequence(void)
     }  
 }
 
+//################# TESTING AREA #######################################
+uint8_t TestPwm(float pid_output)
+{
+    volatile float pid_ = pid_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
+    
+//    static float duty_smooth = 0.0f;
+//    const float Ts = 1.0f;       // 1s #this could be wrong#
+//    const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
+//    const float alpha = Ts / (tau_s + Ts);
+    
+    // Clamp incoming PID output to 0..100 just in case
+    if(pid_output < 0.0f) 
+    {
+        pid_output = 0.0f;
+        status._PWM = INACTIVE; // output is off;
+    }
+    if(pid_output > 100.0f) 
+    {
+        pid_output = 100.0f;
+        status._PWM = INACTIVE; // output is full on
+    }
+    
+    if((pid_output > 0.0f)||(pid_output < 100))
+        status._PWM = ACTIVE;   // output is currently using PWM
+    
+    // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
+//    duty_smooth += alpha * (pid_output - duty_smooth);
+    
+    // Snap and convert to 0..10 seconds ON
+//    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
+    uint8_t percent10  = round_to_nearest_10_percent(pid_output);
+    uint8_t on_seconds = percent10_to_on_seconds(percent10);
+    
+    return on_seconds;
+}
+
+/* ## TESTING GET PWM ON TIME: delete after testing ##*/
+void testing(void)
+{    
+    if((pin.w1_stat || pin.w2_stat))
+    {
+        if((ms10_counter - previous10ms) >= 100)
+        {
+//            PIDCompute(&pid); 
+//            status.one_second = ON;
+            pid.output = 14.0;
+//            onTime = updateStagePWMDuties(pid.output);
+            onTime = TestPwm(pid.output);
+//            Stage1_SoftwarePWM_10s(onTime);
+//            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
+//            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
+            previous10ms = ms10_counter;
+            PWMduty();
+        }
+    }
+}
+
+//############ PWM TESTING ##############################################
+void PWMduty(void)
+{
+//    uint8_t timeOn; // how long the stage stays on
+//    uint8_t duty;   // duty cycle timer
+    
+    if(!busy)
+    {
+        timeOn = onTime;    // load stage on time
+        duty = dutyCycle;
+    }
+    
+    if(status._PWM)
+    {
+        busy = 1;
+    }
+    
+    if(timeOn)
+    {
+        STAGE1_SetHigh();
+//        timeOn--;
+    }
+    
+    if(duty)
+        duty--; 
+    
+    if((!timeOn)&&(duty))
+    {
+        STAGE1_SetLow();
+    }
+    
+    if(timeOn)
+    {
+        timeOn--;
+    }
+    
+    if(!duty)
+        busy = 0;
+    
+}
+//######################## END TESTING AREA ####################################
+
 /*********************************************************************
 * Function: void controlTasks(void)
 *
@@ -391,12 +495,13 @@ void controlTasks(void)
     {   
         if((ms10_counter - previous10ms) >= 100)
         {
-            PIDCompute(&pid); 
+//            PIDCompute(&pid); 
 //            status.one_second = ON;
+            pid.output = 100.0;
             onTime = updateStagePWMDuties(pid.output);
 //            Stage1_SoftwarePWM_10s(onTime);
             uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
-            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
+//            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
             previous10ms = ms10_counter;
         }
 
@@ -612,7 +717,7 @@ void controlTasks(void)
     else
     {
         updateThermistors(); //continually update thermistor readings if in test mode
-    }
+    } 
 }  // END of controlTasks
 
 /*********************************************************************
