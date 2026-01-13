@@ -247,7 +247,6 @@ void ReadZone1Temp(void)
             //global.Zone1SetPointTemp = 110;    
             config.temps[ZONE1].zoneSetPointTemp = 110; // 110f / 130f hi temp
             config.temps[ZONE1].outdoorResetSetting = 0;
-            //global.tempdialsetting = 2;
             break;
         case 0x30:     // switch position 1
             config.temps[ZONE1].zoneSetPointTemp = 120; // 120f / 140f hi temp
@@ -282,9 +281,9 @@ void ReadZone1Temp(void)
             config.temps[ZONE1].outdoorResetSetting = 0;
             break;
 	}
-    if(pin.hightemp)            // is hi temp jumper shorted?
-    {
-        config.temps[ZONE1].zoneSetPointTemp = config.temps[ZONE1].zoneSetPointTemp + 20;   // yes.. add 20 deg f to current set point
+    if(pin.hightemp)    // is hi temp jumper shorted?
+    {                   // yes.. add 20 deg f to current set point
+        config.temps[ZONE1].zoneSetPointTemp = config.temps[ZONE1].zoneSetPointTemp + 20;   
     }
     COMM_sendData(COMM_CFG_10, &config.temps[ZONE1].outdoorResetSetting);
     COMM_sendData(COMM_CFG_13, &config.temps[ZONE1].zoneSetPointTemp);
@@ -543,7 +542,6 @@ void ReadInputs(void)
         strncpy(model.modelName, "EMB-M2-18-240-1", sizeof(model.modelName) - 1);
         // Ensure null termination
         model.modelName[sizeof(model.modelName) - 1] = '\0';
-        
         COMM_updateModel(&model.modelName);
         global.boilerModel = EMB_M;
     }

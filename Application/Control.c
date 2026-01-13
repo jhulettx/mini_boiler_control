@@ -106,12 +106,14 @@ static uint32_t powerled_toggle_time = 0;
 
 static unsigned long int  mLastSwapTimeMs = 0;
 static uint32_t Start_time[2]={0};
+
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
 uint8_t onTime;
-bool busy;  // 1 = we are doing a pwm cycle
+bool _busy;  // 1 = we are doing a pwm cycle
 uint8_t timeOn; // how long the stage stays on
 uint8_t duty;   // duty cycle timer
+uint8_t onTime; // PWM on time
 
 typedef enum {
     STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
@@ -383,12 +385,12 @@ uint8_t TestPwm(float pid_output)
     
     // Clamp incoming PID output to 0..100 just in case
     if(pid_output < 0.0f) 
-    {
+    {   // TODO: add code to turn off PWM stage
         pid_output = 0.0f;
         status._PWM = INACTIVE; // output is off;
     }
     if(pid_output > 100.0f) 
-    {
+    {   // TODO: add code to turn on PWM output 100% no PWM
         pid_output = 100.0f;
         status._PWM = INACTIVE; // output is full on
     }
@@ -414,27 +416,24 @@ void testing(void)
     {
         if((ms10_counter - previous10ms) >= 100)
         {
-//            PIDCompute(&pid); 
+            PIDCompute(&pid); 
 //            status.one_second = ON;
-            pid.output = 14.0;
+//            pid.output = 50.00;
 //            onTime = updateStagePWMDuties(pid.output);
             onTime = TestPwm(pid.output);
 //            Stage1_SoftwarePWM_10s(onTime);
 //            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
 //            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
             previous10ms = ms10_counter;
-            PWMduty();
+            PWMduty();  // go handle PWM duties
         }
     }
 }
 
-//############ PWM TESTING ##############################################
+//^^^^^^^^^^^^^^ PWM TESTING ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 void PWMduty(void)
-{
-//    uint8_t timeOn; // how long the stage stays on
-//    uint8_t duty;   // duty cycle timer
-    
-    if(!busy)
+{    
+    if(!_busy)
     {
         timeOn = onTime;    // load stage on time
         duty = dutyCycle;
@@ -442,31 +441,28 @@ void PWMduty(void)
     
     if(status._PWM)
     {
-        busy = 1;
+        _busy = 1;
     }
     
     if(timeOn)
     {
         STAGE1_SetHigh();
-//        timeOn--;
     }
-    
-    if(duty)
-        duty--; 
-    
+        
     if((!timeOn)&&(duty))
     {
         STAGE1_SetLow();
     }
     
-    if(timeOn)
+    if((timeOn)||(duty))
     {
-        timeOn--;
+        if(timeOn)
+            timeOn--;
+        duty--;
     }
     
     if(!duty)
-        busy = 0;
-    
+        _busy = 0; // duty cycle is done turn off busy flag
 }
 //######################## END TESTING AREA ####################################
 
@@ -486,31 +482,31 @@ void PWMduty(void)
 void controlTasks(void)
 {     
     static bool swapManagerCalled = false;
-    uint8_t onTime;
+//    uint8_t onTime;
     static uint32_t  lastPIDTime=0;
     uint32_t CurrentTime=c_millis();
     const float TEMP_DIFF_WITHIN_2_DEGREES = 2.0;
     
     if(global.inTestMode == false)
-    {   
-        if((ms10_counter - previous10ms) >= 100)
-        {
-//            PIDCompute(&pid); 
-//            status.one_second = ON;
-            pid.output = 100.0;
-            onTime = updateStagePWMDuties(pid.output);
-//            Stage1_SoftwarePWM_10s(onTime);
-            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
-//            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
-            previous10ms = ms10_counter;
-        }
-
+    {           
         if(!pin.eheat) //E Heat not active, normal control
         {
             updateThermistors(); 
             updateGasBoiler(global.gasboilerenabled);
             pid.setpoint = updateSystemSetpoint();
             updateWarmWeather();
+            
+            if((pin.w1_stat || pin.w2_stat))
+            {
+                if((ms10_counter - previous10ms) >= 100)
+                {
+                    PIDCompute(&pid); 
+        //            pid.output = 50.00;
+                    onTime = TestPwm(pid.output);
+                    previous10ms = ms10_counter;
+                    PWMduty();  // go handle PWM duties
+                }
+            }
             
 //            pid.input = status.supplyTemp;
 //            if(global.SupplySensorOk == true)
@@ -525,15 +521,12 @@ void controlTasks(void)
 //            {
 //                pid.output = 00.0;
 //            }
-
-           
                       
             if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) 
                     && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone|| global.pump2prepurgedone) && (status.warmwxactivated == OFF))
             {    
                 if(global.boilerModel == EMB_M)
                 {
-                   
                     if  ( false == swapManagerCalled )
                     { 
                         SwapManager();
