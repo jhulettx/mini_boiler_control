@@ -34,8 +34,8 @@ extern "C" {
 #define STAGEDOWN_DELAY_MS 10       //QC value, stagedown delay
 #define STG_TIMEOUT_MS 10           //QC value, timeout between staging events for independent stat calls.
 #else
-#define STAGEUP_DELAY_MS 20000      //Production value
-#define STAGEDOWN_DELAY_MS 5000     //Production value
+#define STAGEUP_DELAY_MS 20000      //Production value 20 seconds
+#define STAGEDOWN_DELAY_MS 5000     //Production value 5 seconds
 #define STG_TIMEOUT_MS 120000       //Production value, timeout between staging events for independent stat calls.
 #endif
     
@@ -117,14 +117,13 @@ typedef struct
     interruptStatus_et dip1;
     interruptStatus_et dip2;
     interruptStatus_et dip3;
-    interruptStatus_et dip4;
-    
+    interruptStatus_et dip4;    
 }pinInputs_st;
 
 typedef struct
 {
-    activeStatus_et stg1; // stage 1 
-    activeStatus_et stg2; // stage 2 
+    activeStatus_et stg1;  // stage 1 
+    activeStatus_et stg2;  // stage 2 
     activeStatus_et pump1; // pump 1  
     activeStatus_et pump2; // pump 2
     activeStatus_et master; //master pump
@@ -134,11 +133,11 @@ typedef struct
 typedef struct
 {
     uint8_t elementenabled;
-    uint8_t elementCtrlType;
+    uint8_t elementCtrlType;    // SSR or relay
     uint8_t elementstatus;
     uint8_t elementmanual;
-    uint32_t stageupdelaycounter;
-    uint32_t stagedowndelaycounter;
+    uint32_t stageupdelaycounter;   // holds remaining stage up time
+    uint32_t stagedowndelaycounter; // holds remaining stage down time
     uint8_t isstaging;
     uint8_t ismodulating;
     //store other data, time on, number of times active, last run time
@@ -146,9 +145,8 @@ typedef struct
 
 typedef struct 
 {
-    elementStatus_st element[NUM_ELEMENTS];
-}
-elementCtrl_st;
+    elementStatus_st element[NUM_ELEMENTS]; // holds what element stage1 or stage2
+}elementCtrl_st;
 
 typedef struct
 {
@@ -178,7 +176,7 @@ tempStatus_st;
 typedef struct
 {  
     int8_t boilerModel; //global to hold model type
-    int8_t boilerModelSelected;
+    int8_t boilerModelSelected; // holds EMB_R or EMB_M
     
     volatile unsigned long int milliseconds;
     int active_element;
@@ -188,38 +186,37 @@ typedef struct
 
     bool ismccp8Enabled;   // output compare system for PWM active
     bool ismccp7Enabled;   // output compare system for PWM active
-    bool pwm_on;           // pwm output is active
-    bool isstageupcomplete;  // staging up complete
-    bool isstagedowncomplete;  // staging down complete, 2 min lockout to relay
-    bool pwm_delayelapsed;   //delay time for PWM active
-    bool ledrestartcomplete; //counter for LED restart sequence.
-    bool statusledtoggle;
+    bool pwm_on;           // 1 = PWM output is active
+    bool isstageupcomplete;  // 1 = staging up complete
+    bool isstagedowncomplete;  // 1 = staging down complete, 2 min lockout to relay
+    bool pwm_delayelapsed;   // 1= delay time for PWM active
+    bool ledrestartcomplete; // 1= LED restart sequence complete
+    bool statusledtoggle;    //
     uint32_t ledToggleCounter; //
-    bool OutdoorReset;          //Outdoor reset is Enabled when Outdoor Sensor is connected.
-    bool SupplySensorOk;
-    bool gasboilerenabled;
+    bool OutdoorReset;         // 1 = Outdoor reset is Enabled when Outdoor Sensor is connected.
+    bool SupplySensorOk;       // 1 = supply sensor is OK
+    bool gasboilerenabled;     // 1 = gas boiler is enabled
     
     int8_t pump1prepurgedone;  //pump has pre-purged
     int8_t pump2prepurgedone;  //pump has pre-purged
     
-    bool inTestMode; //in test mode, disable some control tasks
-}
-GlobalControl;
+    bool inTestMode; // 1 = in test mode, some control tasks will be disabled
+}GlobalControl;
 
 typedef struct
 {
-    float returnTemp;      /* input temp in deg F */
-    float supplyTemp;      /* output temp in deg F */
+    float returnTemp;      /* tank inlet temp in deg F */
+    float supplyTemp;      /* tank outlet temp in deg F */
     float outsideTemp;     /* outside temp in deg F */
     activeStatus_et warmwxactivated; /* Is Warm Weather Activated? */ 
     float internalTemp;    /* estimated boiler internal temp */
-    int32_t validSupply;        /* supply sensor status, Normal = 0, Degraded = 1, Faulty = 2 */
-    int32_t validReturn;        /* return sensor status, Normal = 0, Degraded = 1, Faulty = 2 */
-    int32_t validOutside;       /* outside sensor status, Normal = 0, Degraded = 1, Faulty = 2 */
-    float estGPM;           /* estimated GPM ***Obsoleted 06/05/24 due to inaccuracies */
-    float estBTU;           /* estimated instantaneous BTU production */
-    errors_st errors;       /* struct for system errors */ 
-    activeStatus_et one_second; // one second flag ON = one second has passed
+    int32_t validSupply;   /* supply sensor status, Normal = 0, Degraded = 1, Faulty = 2 */
+    int32_t validReturn;   /* return sensor status, Normal = 0, Degraded = 1, Faulty = 2 */
+    int32_t validOutside;  /* outside sensor status, Normal = 0, Degraded = 1, Faulty = 2 */
+//    float estGPM;          /* estimated GPM ***Obsoleted 06/05/24 due to inaccuracies */
+    float estBTU;          /* estimated instantaneous BTU production */
+    errors_st errors;      /* struct for system errors */ 
+//    activeStatus_et one_second; // one second flag ON = one second has passed
     interruptStatus_et _PWM; // ACTIVE = PWM is running
 }GlobalStatus;
 

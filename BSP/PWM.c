@@ -12,24 +12,25 @@
 // 
 // Description: The PWM Controller module meant for Electro Industries Boilers
 // 
-//*********************************************************************************
+//******************************************************************************
 
-//*********************************************************************************
+//******************************************************************************
 // Headers
-//*********************************************************************************
+//******************************************************************************
 #include "PWM.h"
 //#include "pps.h" //for redefining outputs to GPIO or PWM. Not needed in Mini Boiler
 
 #include "../Application/Global.h"
+#include "../mcc_generated_files/pin_manager.h"
 
 #include <xc.h>
 #include <stdbool.h>
 //#include "../mcc_generated_files/mccp8_compare.h"
 //#include "../mcc_generated_files/mccp7_compare.h"
  
-//*********************************************************************************
+//******************************************************************************
 // Global Variables
-//*********************************************************************************
+//******************************************************************************
 
 extern GlobalControl global; //specify global control variables set through user
 extern elementCtrl_st ssr;
@@ -49,34 +50,35 @@ void STG_SetPWMDutyToElement1(uint16_t duty)
 }
 
 void STGS_On(void) 
-{
-    
-    if (ssr.element[0].elementCtrlType == _PWM && global.ismccp8Enabled == false)
-    {
+{ 
+//    if(ssr.element[0].elementCtrlType == _PWM && global.ismccp8Enabled == false)
+    if(ssr.element[0].elementCtrlType == _PWM)
+    {  // this is stage 1
 //        MCCP8_COMPARE_Start();
 //        global.ismccp8Enabled = true;
 //        global.ismccp7Enabled = false;
+        STAGE1_SetHigh();
         global.pwm_on = true;
     }
 
-    if (ssr.element[1].elementCtrlType == _PWM && global.ismccp7Enabled == false)
-    {
+//    if(ssr.element[1].elementCtrlType == _PWM && global.ismccp7Enabled == false)
+    //if(ssr.element[1].elementCtrlType == _PWM)
+    //{  // this is stage 2
 //        MCCP7_COMPARE_Start();
 //        global.ismccp7Enabled = true;
 //        global.ismccp8Enabled = false;
-        global.pwm_on = true;
-    }
-
-   
-   
-     int i;
-    for(i = 0; i < 2; i++)
-    {
-        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-        {
-            ssr.element[i].ismodulating = 1;
-        }
-    }
+        //STAGE2_SetHigh();
+//        global.pwm_on = true;
+    //}
+    
+//    int i;
+//    for(i = 0; i < 2; i++)
+//    {
+//        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
+//        {
+//            ssr.element[i].ismodulating = 1;
+//        }
+//    }
 }
 
 //NOTE:
@@ -91,6 +93,8 @@ void STGS_Off(void)
     
 //    global.ismccp8Enabled = false;
 //    global.ismccp7Enabled = false;
+    STAGE1_SetLow();
+    STAGE2_SetLow();
     global.pwm_on = false;
     
 //    for (int i = 0; i < 2; i++)
@@ -111,8 +115,6 @@ void STGS_Off(void)
       // global.ismccp8Enabled = true;
          global.pwm_on = false;
     }
-
-   
     
      int i;
     for(i = 0; i < 2; i++)

@@ -109,11 +109,10 @@ static uint32_t Start_time[2]={0};
 
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
-uint8_t onTime;
 bool _busy;  // 1 = we are doing a pwm cycle
-uint8_t timeOn; // how long the stage stays on
-uint8_t duty;   // duty cycle timer
-uint8_t onTime; // PWM on time
+uint8_t timeOn = 0; // how long the stage stays on
+uint8_t duty = 0;   // duty cycle timer
+uint8_t onTime = 0; // PWM on time
 
 typedef enum {
     STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
@@ -131,7 +130,6 @@ static SwapState_t mLastSwapState = STG1_PWM_STG2_STAGE;
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void initializeElementTypes(void)
 {
@@ -143,33 +141,33 @@ void initializeElementTypes(void)
             case EMB_R:
                 ppsMapping(STG1, _OUTPUT, _STAGE); //_STAGE
                 ppsMapping(STG2, _OUTPUT, _STAGE); //_STAGE
-                ssr.element[i].elementenabled = 1;
+                ssr.element[i].elementenabled = 1; // enable the stage
                 ssr.element[i].elementCtrlType = _STAGE; //Mechanical type
-                ssr.element[i].stageupdelaycounter = STAGEUP_DELAY_MS;
-                ssr.element[i].stagedowndelaycounter = STAGEDOWN_DELAY_MS;
+                ssr.element[i].stageupdelaycounter = STAGEUP_DELAY_MS; // 20s
+                ssr.element[i].stagedowndelaycounter = STAGEDOWN_DELAY_MS; // 5s
                 global.boilerModelSelected = EMB_R;
                 break;
             case EMB_M:
                 ppsMapping(STG1, _OUTPUT, _PWM); //_PWM   
                 ppsMapping(STG2, _OUTPUT, _PWM); //_PWM
-                ssr.element[i].elementenabled = 1;
+                ssr.element[i].elementenabled = 1; // enable the stage
                 ssr.element[i].elementCtrlType = _PWM; //SSR type
                 global.boilerModelSelected = EMB_M;
                 break;
             default:
                 ppsMapping(STG1, _OUTPUT, _STAGE); //_STAGE
                 ppsMapping(STG2, _OUTPUT, _STAGE); //_STAGE 
-                ssr.element[i].elementenabled = 1;
+                ssr.element[i].elementenabled = 1; // enable the stage
                 ssr.element[i].elementCtrlType = _STAGE; //Mechanical type
-                ssr.element[i].stageupdelaycounter = STAGEUP_DELAY_MS;
-                ssr.element[i].stagedowndelaycounter = STAGEDOWN_DELAY_MS;
+                ssr.element[i].stageupdelaycounter = STAGEUP_DELAY_MS; // 20s
+                ssr.element[i].stagedowndelaycounter = STAGEDOWN_DELAY_MS; // 5s
                 global.boilerModelSelected = EMB_R;
                 break;
         }   
     }
 }
 
-
+// set up stages for PWM or relay type input
 static void SwapPWMStage( SwapState_t swapState )
 {   
     switch ( swapState )
@@ -495,117 +493,102 @@ void controlTasks(void)
             updateGasBoiler(global.gasboilerenabled);
             pid.setpoint = updateSystemSetpoint();
             updateWarmWeather();
-            
-            if((pin.w1_stat || pin.w2_stat))
-            {
-                if((ms10_counter - previous10ms) >= 100)
-                {
-                    PIDCompute(&pid); 
-        //            pid.output = 50.00;
-                    onTime = TestPwm(pid.output);
-                    previous10ms = ms10_counter;
-                    PWMduty();  // go handle PWM duties
-                }
-            }
-            
-//            pid.input = status.supplyTemp;
-//            if(global.SupplySensorOk == true)
-//            {   
-//                if((CurrentTime-lastPIDTime)>=16)
+  /*\/\/\/\/\/\/\/ New Section JH \/\/\/\/\/\/\/\/\\/\/\/\*/
+//            if((pin.w1_stat || pin.w2_stat)&&(global.SupplySensorOk == true))
+//            {
+//                if((ms10_counter - previous10ms) >= 100)
 //                {
-//                    PIDCompute(&pid);     
-//                    lastPIDTime=CurrentTime;
-//                }    
-//            }
+//                    PIDCompute(&pid); 
+//        //            pid.output = 50.00;
+//                    onTime = TestPwm(pid.output);
+//                    previous10ms = ms10_counter;
+//                    PWMduty();  // go handle PWM duties
+//                }
+//            } // end of new section
+     /*&&&&&&&&&&&&& This is the old section &&&&&&&&&&&&&&&&&&*/
+            pid.input = status.supplyTemp;
+            if(global.SupplySensorOk == true)
+            {   
+                if((CurrentTime-lastPIDTime)>=16)
+                {
+                    PIDCompute(&pid);     
+                    lastPIDTime=CurrentTime;
+                }    
+            }
 //            else
 //            {
 //                pid.output = 00.0;
 //            }
-                      
+     /*&&&&&&&&&&&&&& end of old section &&&&&&&&&&&&&&&&&&&&&&&&&&&*/
+            
             if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) 
-                    && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone|| global.pump2prepurgedone) && (status.warmwxactivated == OFF))
+                && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone|| global.pump2prepurgedone) && (status.warmwxactivated == OFF))
             {    
-                if(global.boilerModel == EMB_M)
-                {
-                    if  ( false == swapManagerCalled )
-                    { 
-                        SwapManager();
-                        Start_time[0]=0;
-                        Start_time[1]=0;
-                        swapManagerCalled = true;
-                    }
-                for(int i = 0; i < 2; i++)
-                {
-                    if(ssr.element[i].elementenabled)
-                    {
-                        if(ssr.element[i].elementCtrlType == _PWM)
-                        {
-                           STGS_On(); 
-                            //DEBUG_PRINT("MCCP status: STG1=%d, STG2=%d\n",global.ismccp8Enabled,global.ismccp7Enabled);
-                             
-                            //printf("MCCP status: STG1=%d, STG2=%d\n",global.ismccp8Enabled,global.ismccp7Enabled");
-                        }
-                        else if(ssr.element[i].elementCtrlType == _STAGE)
-                        {   
-                           if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
+                if(global.boilerModel == EMB_M) // This section is for model EMB_M
+                {   
+//                    if( false == swapManagerCalled ) // have we initiated stage swapping?
+//                    { // no, go prep stages for swapping
+//                        SwapManager();
+                        //Start_time[0]=0;
+//                        Start_time[1]=0;
+//                        swapManagerCalled = true;
+//                    }
+                //for(int i = 0; i < 2; i++)
+                //{
+                    STAGE1_SetHigh();
+                    global.pwm_on = true;
+//                        else if(ssr.element[i].elementCtrlType == _STAGE)
+                        //{   // subtract setpoint from supply temp if the result is greater than 2.0 
+                            if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
                             {    
-                                if(Start_time[i]==0)
-                                { 
-                                    Start_time[i]=c_millis();
-                                }
-                                if((c_millis()-Start_time[i])>=10000)
-                                {
-                                    manSSR(i, 1);  // go turn on relay stage       
-                                    ssr.element[i].isstaging = 1;
-                                 // Start_time=0;
-                                }
-                                else
-                                {
-                                    manSSR(i, 0); // go turn off relay stage     
-                                    ssr.element[i].isstaging = 0;
-                                }
+//                                if(Start_time[i]==0)
+//                                { 
+//                                    Start_time[i]=c_millis();
+//                                }
+                                //if((c_millis()-Start_time[0])>=1000)
+                                //{ // wait 10 minuets then turn on relay stage
+                                    //manSSR(i, 1);  // go turn on relay stage?       
+                                    //ssr.element[i].isstaging = 1; //## change to stage2.on = active?
+                                  // Start_time=0;
+                                    STAGE2_SetHigh();
+                                //}
+                                //else
+                                //{
+                                  //  STAGE2_SetLow();
+                                    //manSSR(i, 0); // go turn off relay stage     
+                                    //ssr.element[i].isstaging = 0;
+                                //}
                             }
                             else
                             {
-                                Start_time[i]=0;
-                                manSSR(i, 0);  // go turn off relay stage       
-                                ssr.element[i].isstaging = 0;
+                                STAGE2_SetLow();
+                                //Start_time[0]=0;
+                                //manSSR(i, 0);  // go turn off relay stage       
+                                //ssr.element[i].isstaging = 0;
                             }
-                            if((pid.output)<=0.0)
-                            {
-                                for(int i = 0; i < 2; i++)
-                                {
-                                    if(ssr.element[i].elementCtrlType == _STAGE)
-                                    {
-                                         //TO DO
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
-            else
-            {   // STGS_Off();
-                for(int i = 0; i < 2; i++)
-                {
-                     if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-                    {
-                        STGS_Off();
-                    }
-                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
-                    {
-                        manSSR(i, 0);        
-                        ssr.element[i].isstaging = 0;
-                    }
-                }
-                 
-                swapManagerCalled = false;
+//                            if((pid.output) <= 0.0)
+//                            {
+//                                for(int i = 0; i < 2; i++)
+//                                {
+//                                    if(ssr.element[i].elementCtrlType == _STAGE)
+//                                    {
+//                                         //TO DO
+//                                    }
+//                                }
+//                            }
+                        //}
+                    //}
+                //} // end of for loop
+                }   // end of EMB-M section
+            }  
+            else  // no w in or hi-limit open or LMC active or dual fuel mode active
+            {     // or a prepurge is happening or warm air is active
+                STGS_Off(); // something is wrong turn off stages.
             } 
         }
         else
-        {  // E jumper is in place active
+        {  // E jumper is in active position
+        // TODO: Update this E active section
             updateThermistors();
             
             config.temps[ZONE1].zoneSetPointTemp = 180.0;
@@ -616,7 +599,7 @@ void controlTasks(void)
                 ZONEPUMP_IsCommanded(ZONE1, ACTIVE);
                 ZONEPUMP_IsCommanded(ZONE2, ACTIVE);
                 if(status.supplyTemp>=pid.setpoint)
-                {
+                {   // if the tank outlet is higher than the set point, kill stages
                     pid.output=0.0;
                     updateStagePWMDuties(pid.output);
                     for(int i=0;i<2;i++)
@@ -637,7 +620,7 @@ void controlTasks(void)
                 {
                     pid.output = 100.0;
                     updateStagePWMDuties(pid.output);
-                    //STGS_On(); 
+                    STGS_On(); 
 
                 int i;
                 for(i = 0; i < 2; i++)
