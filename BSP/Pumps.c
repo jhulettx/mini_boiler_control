@@ -48,10 +48,10 @@ bool ZONEPUMP_IsCommanded ( pumps_et pump, activeStatus_et running )
 {
     if(running == ON)
     {
-        switch (pump)
+        switch(pump)
         {
             case ZONE1:
-                outputs.pump1 = ON;//set struct value to ON for UART testing
+                outputs.pump1 = ON; //set struct value to ON for UART testing
                 config.pumps[ZONE1].pumpExerciseSecCounter = 0;
                 return PUMP1_SetHigh();
             case ZONE2:
@@ -69,10 +69,10 @@ bool ZONEPUMP_IsCommanded ( pumps_et pump, activeStatus_et running )
     }
     else
     {
-        switch (pump)
+        switch(pump)
         {
             case ZONE1:
-                outputs.pump1 = OFF;//set struct value to OFF for UART testing
+                outputs.pump1 = OFF; //set struct value to OFF for UART testing
                 return PUMP1_SetLow();
             case ZONE2:
                 outputs.pump2 = OFF;

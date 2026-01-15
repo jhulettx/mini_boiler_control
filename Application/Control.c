@@ -105,8 +105,8 @@ static uint32_t powerled_toggle_count = 0;
 static uint32_t powerled_toggle_time = 0;
 
 static unsigned long int  mLastSwapTimeMs = 0;
-static uint32_t Start_time[2]={0};
-
+static uint32_t Start_time = 0; // timer to delay stage 2 activation
+//static uint32_t wait_time = 0;  // timer to delay stage 2 activation
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
 bool _busy;  // 1 = we are doing a pwm cycle
@@ -357,7 +357,6 @@ void controlInitialize(void)
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void StartLEDSequence(void)
 { 
@@ -475,12 +474,9 @@ void PWMduty(void)
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void controlTasks(void)
 {     
-    static bool swapManagerCalled = false;
-//    uint8_t onTime;
     static uint32_t  lastPIDTime=0;
     uint32_t CurrentTime=c_millis();
     const float TEMP_DIFF_WITHIN_2_DEGREES = 2.0;
@@ -489,6 +485,8 @@ void controlTasks(void)
     {           
         if(!pin.eheat) //E Heat not active, normal control
         {
+            if(!Start_time)
+                Start_time = 100;  // delay before turning on stage2
             updateThermistors(); 
             updateGasBoiler(global.gasboilerenabled);
             pid.setpoint = updateSystemSetpoint();
@@ -526,60 +524,33 @@ void controlTasks(void)
             {    
                 if(global.boilerModel == EMB_M) // This section is for model EMB_M
                 {   
-//                    if( false == swapManagerCalled ) // have we initiated stage swapping?
-//                    { // no, go prep stages for swapping
-//                        SwapManager();
-                        //Start_time[0]=0;
-//                        Start_time[1]=0;
-//                        swapManagerCalled = true;
-//                    }
-                //for(int i = 0; i < 2; i++)
-                //{
                     STAGE1_SetHigh();
                     global.pwm_on = true;
-//                        else if(ssr.element[i].elementCtrlType == _STAGE)
-                        //{   // subtract setpoint from supply temp if the result is greater than 2.0 
-                            if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
-                            {    
-//                                if(Start_time[i]==0)
-//                                { 
-//                                    Start_time[i]=c_millis();
-//                                }
-                                //if((c_millis()-Start_time[0])>=1000)
-                                //{ // wait 10 minuets then turn on relay stage
-                                    //manSSR(i, 1);  // go turn on relay stage?       
-                                    //ssr.element[i].isstaging = 1; //## change to stage2.on = active?
-                                  // Start_time=0;
-                                    STAGE2_SetHigh();
-                                //}
-                                //else
-                                //{
-                                  //  STAGE2_SetLow();
-                                    //manSSR(i, 0); // go turn off relay stage     
-                                    //ssr.element[i].isstaging = 0;
-                                //}
-                            }
-                            else
-                            {
-                                STAGE2_SetLow();
-                                //Start_time[0]=0;
-                                //manSSR(i, 0);  // go turn off relay stage       
-                                //ssr.element[i].isstaging = 0;
-                            }
-//                            if((pid.output) <= 0.0)
-//                            {
-//                                for(int i = 0; i < 2; i++)
-//                                {
-//                                    if(ssr.element[i].elementCtrlType == _STAGE)
-//                                    {
-//                                         //TO DO
-//                                    }
-//                                }
-//                            }
+            // subtract setpoint from supply temp if the result is greater than 2.0 
+                    if((pid.setpoint-status.supplyTemp)>=TEMP_DIFF_WITHIN_2_DEGREES)
+                    {    
+                        if(!Start_time)
+                        { // wait then turn on stage2        
+                            STAGE2_SetHigh();
+                            Start_time = 0;  // reset timer
+                            //TODO: set stage 2 active flag
+                        }
+                        //else
+                        //{
+                          //  STAGE2_SetLow();
                         //}
-                    //}
-                //} // end of for loop
-                }   // end of EMB-M section
+                    }
+                    else
+                    {
+                        STAGE2_SetLow();
+                        //TODO: clear stage 2 active flag
+                    }
+                }  // end of EMB-M section   
+                
+                if(global.boilerModel == EMB_R) // This section is for model EMB_R
+                {
+                    // TODO: put boiler relay model here 1/15/25
+                }
             }  
             else  // no w in or hi-limit open or LMC active or dual fuel mode active
             {     // or a prepurge is happening or warm air is active
@@ -632,11 +603,11 @@ void controlTasks(void)
                     if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
                     {   
                         if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
-                        {    if(Start_time[i]==0)
+                        {    if(Start_time == 0)
                             { 
-                                Start_time[i]=c_millis();
+                                Start_time = c_millis();
                             }
-                            if((c_millis()- Start_time[i])>=10000)
+                            if((c_millis()- Start_time)>=10000)
                             {
                               manSSR(i, 1);         
                               ssr.element[i].isstaging = 1;
@@ -650,7 +621,7 @@ void controlTasks(void)
                         }
                         else
                         {
-                            Start_time[i]=0;
+                            Start_time = 0;
                             manSSR(i, 0);         
                             ssr.element[i].isstaging = 0;
                         }
@@ -699,14 +670,13 @@ void controlTasks(void)
 /*********************************************************************
 * Function: void millis_isr(void)
 *
-* Overview: TMR3 interrupt service routine (1s) refresh
+* Overview: TMR3 interrupt service routine refresh c_millis
 *
 * PreCondition: None
 *
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void c_millis_isr(void)
 {
@@ -750,11 +720,9 @@ static void debounceISR(void)
     }
 }
 
-
 /**
  * @brief update Status LED to proper color
  */
-
 bool isFading = false;
 
 static void status_led(void)
@@ -800,16 +768,17 @@ static void updateSysErrors(void)
 /*********************************************************************
 * Function: static void updateGasBoiler(bool gasEnabled)
 *
-* Overview: This callback function gets called periodically (1/1000ms) in control tasks
-*           function.  This function is used to update when the gas boiler should be active based on
-*           the switched inputs (power load active/inactive, timed out heat call)
+* Overview: This callback function gets called periodically (1/1000ms) in control 
+ *          tasks function.  
+ *          This function is used to update when the gas boiler should be active 
+ *          based on the switched inputs (power load active/inactive, timed out 
+ *          heat call)
 *   
 * PreCondition: None
 *
 * Input:  updateGasBoiler(bool gasEnabled)
 *
 * Output: None
-*
 ********************************************************************/
 static void updateGasBoiler(bool gasEnabled)
 {
@@ -861,11 +830,12 @@ static void updateGasBoiler(bool gasEnabled)
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void adc_isr(void)
 {    
-    ms10_counter++;
+    ms10_counter++; // 10ms counter it increments when ADC ISR is called
+    if(Start_time)  // when timer is loaded start decrementing
+        Start_time--;
     ADC1_SoftwareTriggerDisable(); 
 }
 
@@ -884,7 +854,8 @@ float rollingAverage(float newValue, float* samples, uint8_t* index) {
 }
 
 
-void updateThermistors(void) {
+void updateThermistors(void) 
+{
     static float inletTempSamples[NUM_SAMPLES] = {0};
     static float outletTempSamples[NUM_SAMPLES] = {0};
     static float outsideTempSamples[NUM_SAMPLES] = {0};
@@ -929,11 +900,9 @@ void updateThermistors(void) {
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void updateWarmWeather(void)
-{
-    
+{ 
     if((status.outsideTemp > config.temps[ZONE1].warmWxShutdown) && (status.validOutside == 0)) 
     {
         status.warmwxactivated = ON;
@@ -954,7 +923,6 @@ void updateWarmWeather(void)
 * Input:  None
 *
 * Output: float targetTemp adjusted for outdoorReset
-*
 ********************************************************************/
 float outdoorReset(float targetTemp, uint8_t efficiency)
 {
@@ -1029,8 +997,10 @@ float outdoorReset(float targetTemp, uint8_t efficiency)
 /*********************************************************************
 * Function: static void pumpExercise(void)
 *
-* Overview: This callback function gets called periodically (1/1ms) by the timer interrupt event
-*           handler.  This function is used determine if the pumps have been activated within the past 24 hours.
+* Overview: This callback function gets called periodically (1/1ms) by the timer 
+ *          interrupt event handler.  
+ *          This function is used to determine if the pumps have been activated 
+ *          within the past 24 hours.
 *           If they haven't the system will 'bump' the pumps for 10 seconds.
 *
 * PreCondition: None
@@ -1038,7 +1008,6 @@ float outdoorReset(float targetTemp, uint8_t efficiency)
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 static void pumpExercise(void)
 {
@@ -1056,8 +1025,8 @@ static void pumpExercise(void)
                     config.pumps[n].pumpExerciseSecCounter++;
                     if(config.pumps[n].pumpExerciseSecCounter >= config.pumps[n].pumpExerciseSettime)
                     {
-                            ZONEPUMP_IsCommanded(n, ACTIVE);
-                            config.pumps[n].pumpExerciseSecCounter = 0;
+                        ZONEPUMP_IsCommanded(n, ACTIVE);
+                        config.pumps[n].pumpExerciseSecCounter = 0;
                     }
                 }
             }
@@ -1080,7 +1049,6 @@ static uint32_t zone1ActiveTime = 0;
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 static void pumpPrePurge(void)
 {
