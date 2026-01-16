@@ -66,7 +66,7 @@ static void pumpExercise(void);
 static void modulatedTimeComplete(void);
 static void StartLEDSequence(void);
 static void updateGasBoiler(bool gasEnabled);
-static void SwapPWMStage ();
+//static void SwapPWMStage ();
 uint8_t updateStagePWMDuties(float pid_output);
 static inline uint8_t round_to_nearest_10_percent(float x);
 static inline uint8_t percent10_to_on_seconds(uint8_t percent10);
@@ -168,44 +168,44 @@ void initializeElementTypes(void)
 }
 
 // set up stages for PWM or relay type input
-static void SwapPWMStage( SwapState_t swapState )
-{   
-    switch ( swapState )
-    {
-        case STG1_PWM_STG2_STAGE:
-            ppsMapping(STG1, _OUTPUT, _PWM); //_PWM  
-            ppsMapping(STG2, _OUTPUT, _STAGE); //_PWM
-
-            ssr.element[0].elementenabled = 1;
-            ssr.element[0].elementCtrlType = _PWM; //SSR type
-
-            ssr.element[1].elementenabled = 1;
-            ssr.element[1].elementCtrlType = _STAGE; //SSR type
-            
-            break;
-        case STG2_PWM_STG1_STAGE:
-            ppsMapping(STG1, _OUTPUT, _STAGE); //_PWM 
-            ppsMapping(STG2, _OUTPUT, _PWM); //_PWM  
-
-            ssr.element[0].elementenabled = 1;
-            ssr.element[0].elementCtrlType = _STAGE; //SSR type
-
-            ssr.element[1].elementenabled = 1;
-            ssr.element[1].elementCtrlType = _PWM; //SSR type
-            
-            break;
-    }
-    
-    mLastSwapTimeMs = c_millis();
-    global.boilerModelSelected = EMB_M;
-}
+//static void SwapPWMStage( SwapState_t swapState )
+//{   
+//    switch ( swapState )
+//    {
+//        case STG1_PWM_STG2_STAGE:
+//            ppsMapping(STG1, _OUTPUT, _PWM); //_PWM  
+//            ppsMapping(STG2, _OUTPUT, _STAGE); //_PWM
+//
+//            ssr.element[0].elementenabled = 1;
+//            ssr.element[0].elementCtrlType = _PWM; //SSR type
+//
+//            ssr.element[1].elementenabled = 1;
+//            ssr.element[1].elementCtrlType = _STAGE; //SSR type
+//            
+//            break;
+//        case STG2_PWM_STG1_STAGE:
+//            ppsMapping(STG1, _OUTPUT, _STAGE); //_PWM 
+//            ppsMapping(STG2, _OUTPUT, _PWM); //_PWM  
+//
+//            ssr.element[0].elementenabled = 1;
+//            ssr.element[0].elementCtrlType = _STAGE; //SSR type
+//
+//            ssr.element[1].elementenabled = 1;
+//            ssr.element[1].elementCtrlType = _PWM; //SSR type
+//            
+//            break;
+//    }
+//    
+//    mLastSwapTimeMs = c_millis();
+//    global.boilerModelSelected = EMB_M;
+//}
 
 //! Timebase swap, use SwapPWMStage().
-static void SwapManager()
-{
-    mLastSwapState = (STG2_PWM_STG1_STAGE == mLastSwapState) ? STG1_PWM_STG2_STAGE : STG2_PWM_STG1_STAGE;
-    SwapPWMStage( mLastSwapState );    
-}
+//static void SwapManager()
+//{
+//    mLastSwapState = (STG2_PWM_STG1_STAGE == mLastSwapState) ? STG1_PWM_STG2_STAGE : STG2_PWM_STG1_STAGE;
+//    SwapPWMStage( mLastSwapState );    
+//}
 
 /*********************************************************************
 * Function: void updateStagePWMDuties(float pid_output)
@@ -308,12 +308,9 @@ void Stage1_SoftwarePWM_10s(uint32_t ms10_counter)
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 void controlInitialize(void)
 {
-    //global.boilerModel = EMB_R;
-    //global.ismccp8Enabled = true;
     initializeElementTypes();
     
     global.isstageupcomplete = false;
@@ -323,7 +320,6 @@ void controlInitialize(void)
     global.ledToggleCounter = 0;
     global.milliseconds = 0;
     global.active_element = -1;
-    //global.ismccp8Enabled = true;
     global.inTestMode = false; //disables test mode after reset 
     pyuart.msgRdyFlag = 0;
     
@@ -335,8 +331,7 @@ void controlInitialize(void)
     //Register callback functions, so it gets called periodically
     //when the timer interrupts occur (in this case at 1:1 rate, so StageElements()
     //executes once per 1ms).
-    TIMER_RequestTick(&StageElements, 1);
-    //TIMER_RequestTick(&estimate_gpm, 1);
+    TIMER_RequestTick(&StageElements, 1);  // turn stages on/off as needed
     TIMER_RequestTick(&updateSysErrors, 1);
     TIMER_RequestTick(&debounceISR, 1);
     TIMER_RequestTick(&status_led, 1);
@@ -371,14 +366,11 @@ void StartLEDSequence(void)
 }
 
 //################# TESTING AREA #######################################
-uint8_t TestPwm(float pid_output)
+uint8_t PIcalc(float pid_output)
 {
     volatile float pid_ = pid_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
     
-//    static float duty_smooth = 0.0f;
-//    const float Ts = 1.0f;       // 1s #this could be wrong#
-//    const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
-//    const float alpha = Ts / (tau_s + Ts);
+    // TODO: add PI section here 1/16/26
     
     // Clamp incoming PID output to 0..100 just in case
     if(pid_output < 0.0f) 
@@ -417,7 +409,7 @@ void testing(void)
 //            status.one_second = ON;
 //            pid.output = 50.00;
 //            onTime = updateStagePWMDuties(pid.output);
-            onTime = TestPwm(pid.output);
+            onTime = PIcalc(pid.output);
 //            Stage1_SoftwarePWM_10s(onTime);
 //            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
 //            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
@@ -498,7 +490,7 @@ void controlTasks(void)
 //                {
 //                    PIDCompute(&pid); 
 //        //            pid.output = 50.00;
-//                    onTime = TestPwm(pid.output);
+//                    onTime = PIcalc(pid.output);
 //                    previous10ms = ms10_counter;
 //                    PWMduty();  // go handle PWM duties
 //                }
@@ -524,25 +516,25 @@ void controlTasks(void)
             {    
                 if(global.boilerModel == EMB_M) // This section is for model EMB_M
                 {   
-                    STAGE1_SetHigh();
-                    global.pwm_on = true;
-            // subtract setpoint from supply temp if the result is greater than 2.0 
+                    STAGE2_SetHigh();
+                    //TODO: set stage 2 active flag
+            // subtract setpoint from supply temp, if the result is greater than 2.0 
                     if((pid.setpoint-status.supplyTemp)>=TEMP_DIFF_WITHIN_2_DEGREES)
                     {    
                         if(!Start_time)
-                        { // wait then turn on stage2        
-                            STAGE2_SetHigh();
-                            Start_time = 0;  // reset timer
-                            //TODO: set stage 2 active flag
+                        { // wait then turn on stage1        
+                            STAGE1_SetHigh();
+//                            Start_time = 0;  // reset timer
+                            global.pwm_on = true;
                         }
                         //else
                         //{
-                          //  STAGE2_SetLow();
+                          //  STAGE1_SetLow();
                         //}
                     }
                     else
                     {
-                        STAGE2_SetLow();
+                        STAGE1_SetLow();
                         //TODO: clear stage 2 active flag
                     }
                 }  // end of EMB-M section   
@@ -853,7 +845,6 @@ float rollingAverage(float newValue, float* samples, uint8_t* index) {
     return sum / NUM_SAMPLES;
 }
 
-
 void updateThermistors(void) 
 {
     static float inletTempSamples[NUM_SAMPLES] = {0};
@@ -1153,8 +1144,7 @@ static void pumpPrePurge(void)
 *
 * Output: None
 *
-********************************************************************/
-
+*********************************************************************/
 static void pumpPostPurge(void)
 {
     if(global.inTestMode == false)
@@ -1252,17 +1242,17 @@ static void modulatedTimeComplete(void)
 /*********************************************************************
 * Function: static void StageElements(void)
 *
-* Overview: This callback function gets called periodically (1/1000ms) by the timer interrupt event
-*           handler.  This function is used to periodically sample the PWM output and implements
-*           a staging algorithm to add/remove non-ssr element stages without creating transient spike 
-*           loading on the building power.
+* Overview: This callback function gets called periodically (1/1000ms) by the 
+ *          timer interrupt event handler.  
+ *          This function is used to periodically sample the PWM output and 
+ *          implements a staging algorithm to add/remove the relay stage 
+ *          without creating transient spike loading on the building power.
 *
 * PreCondition: None
 *
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 static void StageElements(void)
 {
@@ -1299,7 +1289,7 @@ static void StageElements(void)
                 // Count number of currently on elements
                 uint8_t num_on = 0;
                 for (i = 0; i < NUM_ELEMENTS; i++)
-                {
+                {   //TODO: change to check if stage1 or stage2 is on 1/16/26
                     if (elements[i])
                     {
                         num_on++;
@@ -1325,7 +1315,7 @@ static void StageElements(void)
                         stageup_count++;
                         // Find the next available element to turn on
                         for (i = 0; i < NUM_ELEMENTS; i++)
-                        {
+                        { // TODO: change to just activate stage1 1/16/26
                             if (!elements[i])
                             {
                                 global.active_element = i;
@@ -1336,10 +1326,9 @@ static void StageElements(void)
                     // Check if stageup delay has elapsed
                     if ((current_time - stageup_start_time > STAGEUP_DELAY_MS) && (global.active_element >= 0 || num_on == 0))
                     {
-                        //num_on++;
-                        // Turn next available element on if Timeout not existent or has timed out.
+                        // Turn next available element on if Timeout none existent or has timed out.
                         for (i = 0; i < NUM_ELEMENTS; i++)
-                        {
+                        {   //TODO: change this to add stage1 1/16/26
                             if (!elements[i])
                             {
                                 if (timeouts[i] == 0 || current_time - timeouts[i] > STG_TIMEOUT_MS)
@@ -1354,19 +1343,16 @@ static void StageElements(void)
 
                                     global.active_element = earliest_active_element; //set to earliest active that's timed out.
                                     
-                                    //global.active_element = i;
                                     // Turn on the currently active element if none are on yet OR PID has reached 75% (*more heat demanded)
                                     if(pid.output >= 75.0 || num_on == 0)
                                     {
                                         element_active_time[global.active_element] = current_time;
-                                        //earliest_active_element_time = current_time;
                                         manSSR(global.active_element, 1);
                                         elements[global.active_element] = 1;
                                         stageup_start_time = current_time;
                                     }
                                     break;
-                                }
-                                
+                                }   
                             }
                         }
                     }
@@ -1411,7 +1397,7 @@ static void StageElements(void)
                     }
                 }
                 else
-                {
+                {   // turn stages off
                     stagedown_count = 0;
                     stagedown_start_time = 0;
                     for (i = 0; i < NUM_ELEMENTS; i++)
@@ -1429,8 +1415,8 @@ static void StageElements(void)
                 }
                 
             }
-            else //heat call not active, error popped up, purge not done, etc. Reset staging state, except timeouts.
-            {
+            else //heat call not active, error popped up, purge not done, etc. 
+            {    //turn off stages, except timeouts.
                 stageup_count = 0;
                 stageup_start_time = 0;
                 global.active_element = -1;  
@@ -1458,7 +1444,6 @@ static void StageElements(void)
                 global.pump1prepurgedone = 0;
                 global.pump2prepurgedone = 0;
             }
-
         }
     }
 }
