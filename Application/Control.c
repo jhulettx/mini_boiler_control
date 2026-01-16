@@ -366,25 +366,45 @@ void StartLEDSequence(void)
 }
 
 //################# TESTING AREA #######################################
-uint8_t PIcalc(float pid_output)
+uint8_t PIcalc(float pi_output)
 {
-    volatile float pid_ = pid_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
+    volatile float pid_ = pi_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
     
     // TODO: add PI section here 1/16/26
+    volatile float pi_error;
+    volatile float Pi_output;
+    volatile float iterm;
+
+    pi_error = (float)setpoint - sensor;
+    
+    if(fabs(pi_error) < deadband)  // make sure error is not negative
+        pi_error = 0.0f;
+    
+    iterm += ki * pi_error * Ts;
+    Pi_output = pi_error + iterm;
+    Pi_output = (kp * pi_error) + iterm;
+    
+    if(Pi_output < 0.0f)
+        Pi_output = 0.0f;
+    
+    if(Pi_output > 100.0f)
+        Pi_output = 100.0f;
+    
+    return (uint8_t)(Pi_output + 0.5f); // rounded
     
     // Clamp incoming PID output to 0..100 just in case
-    if(pid_output < 0.0f) 
+    if(Pi_output < 0.0f) 
     {   // TODO: add code to turn off PWM stage
-        pid_output = 0.0f;
+        Pi_output = 0.0f;
         status._PWM = INACTIVE; // output is off;
     }
-    if(pid_output > 100.0f) 
+    if(Pi_output > 100.0f) 
     {   // TODO: add code to turn on PWM output 100% no PWM
-        pid_output = 100.0f;
+        Pi_output = 100.0f;
         status._PWM = INACTIVE; // output is full on
     }
     
-    if((pid_output > 0.0f)||(pid_output < 100))
+    if((Pi_output > 0.0f)||(Pi_output < 100))
         status._PWM = ACTIVE;   // output is currently using PWM
     
     // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
@@ -392,7 +412,7 @@ uint8_t PIcalc(float pid_output)
     
     // Snap and convert to 0..10 seconds ON
 //    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
-    uint8_t percent10  = round_to_nearest_10_percent(pid_output);
+    uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
     uint8_t on_seconds = percent10_to_on_seconds(percent10);
     
     return on_seconds;
