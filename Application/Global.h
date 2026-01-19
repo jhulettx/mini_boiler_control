@@ -216,6 +216,7 @@ typedef struct
     errors_st errors;      /* struct for system errors */ 
 //    activeStatus_et one_second; // one second flag ON = one second has passed
     interruptStatus_et _PWM; // ACTIVE = PWM is running
+    uint8_t onTime;         // PWM calculated on time
 }GlobalStatus;
 
 typedef struct

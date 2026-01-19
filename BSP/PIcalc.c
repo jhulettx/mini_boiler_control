@@ -69,8 +69,9 @@ uint8_t PIcalc(void)
     
     // Snap and convert to 0..10 seconds ON
     uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
-//    uint8_t on_seconds = percent10_to_on_seconds(percent10);
-    
+    printf("On Time = %u\r\n", percent10);
+    stop = 4;  // delete after testing
+//    status.onTime = percent10; // copy percent10 and make it global for printing
     return percent10;
 }
 

@@ -378,7 +378,7 @@ bool COMM_sendData(uint8_t index_u8, const void *ptr) {
         {
             if(millis()<60000)
             {
-                // Do not update config till 1min from reboot
+                // Do not update config until 1min from reboot
                 return sendFlag_b8;
             }
         }

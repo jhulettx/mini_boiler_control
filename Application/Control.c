@@ -500,8 +500,6 @@ void controlTasks(void)
     {           
         if(!pin.eheat) //E Heat not active, normal control
         {
-            if(!Start_time)
-                Start_time = 100;  // delay before turning on stage2
             updateThermistors(); 
             updateGasBoiler(global.gasboilerenabled);
             pid.setpoint = updateSystemSetpoint();
@@ -511,9 +509,7 @@ void controlTasks(void)
 //            {
 //                if((ms10_counter - previous10ms) >= 100)
 //                {
-//                    PIDCompute(&pid); 
-//        //            pid.output = 50.00;
-//                    onTime = PIcalc(pid.output);
+//                    onTime = PIcalc();
 //                    previous10ms = ms10_counter;
 //                    PWMduty();  // go handle PWM duties
 //                }
@@ -533,27 +529,22 @@ void controlTasks(void)
 //                pid.output = 00.0;
 //            }
      /*&&&&&&&&&&&&&& end of old section &&&&&&&&&&&&&&&&&&&&&&&&&&&*/
-            
+
+// This section is only run if the following is true. dualfuel = electric, W1 or W2
+// are active, high limits are inactive, LMC is active, pump 1 & 2 prepurge is done,
+// warm weather is off.
             if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) 
-                && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone|| global.pump2prepurgedone) && (status.warmwxactivated == OFF))
+                && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone || global.pump2prepurgedone) && (status.warmwxactivated == OFF))
             {    
                 if(global.boilerModel == EMB_M) // This section is for model EMB_M
-                {   
+                {
                     STAGE2_SetHigh();
                     //TODO: set stage 2 active flag
             // subtract setpoint from supply temp, if the result is greater than 2.0 
                     if((pid.setpoint-status.supplyTemp)>=TEMP_DIFF_WITHIN_2_DEGREES)
-                    {    
-                        if(!Start_time)
-                        { // wait then turn on stage1        
-                            STAGE1_SetHigh();
-//                            Start_time = 0;  // reset timer
-                            global.pwm_on = true;
-                        }
-                        //else
-                        //{
-                          //  STAGE1_SetLow();
-                        //}
+                    {                                
+                        //STAGE1_SetHigh();
+                        //global.pwm_on = true;
                     }
                     else
                     {
@@ -572,8 +563,8 @@ void controlTasks(void)
                 STGS_Off(); // something is wrong turn off stages.
             } 
         }
-        else
-        {  // E jumper is in active position
+        else // E jumper is in active position
+        {  
         // TODO: Update this E active section
             updateThermistors();
             
@@ -590,16 +581,15 @@ void controlTasks(void)
                     updateStagePWMDuties(pid.output);
                     for(int i=0;i<2;i++)
                     {
-                         if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-                         {
-                             STGS_Off();
-                         }
-                         if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE) 
-                         {
-                             manSSR(i, 0);         
-                             ssr.element[i].isstaging = 0; 
-                         }
-                        
+                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
+                        {
+                            STGS_Off();
+                        }
+                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE) 
+                        {
+                            manSSR(i, 0);         
+                            ssr.element[i].isstaging = 0; 
+                        } 
                     }
                 }
                 else
@@ -618,7 +608,7 @@ void controlTasks(void)
                     if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
                     {   
                         if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
-                        {    if(Start_time == 0)
+                        {   if(Start_time == 0)
                             { 
                                 Start_time = c_millis();
                             }
@@ -626,7 +616,6 @@ void controlTasks(void)
                             {
                               manSSR(i, 1);         
                               ssr.element[i].isstaging = 1;
-                              //Start_time=0;
                             }
                             else
                             {
@@ -642,13 +631,13 @@ void controlTasks(void)
                         }
                             if((pid.output)<=0.0)
                             {
-                                for(int i = 0; i < 2; i++)
-                                {
-                                    if(ssr.element[i].elementCtrlType == _STAGE)
-                                    {
-                                         // TO DO
-                                    }
-                                }
+//                                for(int i = 0; i < 2; i++)
+//                                {
+//                                    if(ssr.element[i].elementCtrlType == _STAGE)
+//                                    {
+//                                         // TO DO
+//                                    }
+//                                }
                             }
                     }
                 }
@@ -856,7 +845,11 @@ void adc_isr(void)
 
 #define NUM_SAMPLES 10
 
-float rollingAverage(float newValue, float* samples, uint8_t* index) {
+/**
+ *          AVERAGE THERMISTOR READINGS 
+ */
+float rollingAverage(float newValue, float* samples, uint8_t* index) 
+{
     float sum = 0.0;
     samples[*index] = newValue;
     *index = (*index + 1) % NUM_SAMPLES;
@@ -868,6 +861,9 @@ float rollingAverage(float newValue, float* samples, uint8_t* index) {
     return sum / NUM_SAMPLES;
 }
 
+/**
+ *          UPDATE THERMISTORS
+ */
 void updateThermistors(void) 
 {
     static float inletTempSamples[NUM_SAMPLES] = {0};
@@ -878,7 +874,8 @@ void updateThermistors(void)
     static uint8_t outletTempIndex = 0;
     static uint8_t outsideTempIndex = 0;
 
-    if (ADC1_IsConversionComplete(Inlet_Temp)) {
+    if (ADC1_IsConversionComplete(Inlet_Temp)) 
+    {
         float inletTemp = updateThermistorValues(Inlet_Temp);
         float outletTemp = updateThermistorValues(Outlet_Temp);
         float outsideTemp = updateThermistorValues(Outside_Temp);
@@ -890,17 +887,20 @@ void updateThermistors(void)
     } 
 
     static time_t lastSentTime = 0;
-    time_t currentTime = c_millis() / 100;  // Assuming c_millis() returns time in milliseconds
+    time_t currentTime = c_millis() / 1000;  // Assuming c_millis() returns time in milliseconds
     test = 2;   // testing
     // Reset count if it's a new day
-    if (currentTime > lastSentTime) {
-        DEBUG_PRINT("RT = %.1f ?F, %d ", status.returnTemp, ADC1_ConversionResultGet(Inlet_Temp));
-        DEBUG_PRINT("ST = %.1f ?F, %d ", status.supplyTemp, ADC1_ConversionResultGet(Outlet_Temp));
-        DEBUG_PRINT("OT = %.1f ?F, %d \r\n", status.outsideTemp, ADC1_ConversionResultGet(Outside_Temp));
-        DEBUG_PRINT("1ST = %.1f ?F ", config.temps[ZONE1].zoneSetPointTemp);
-        DEBUG_PRINT("2ST = %.1f ?F ", config.temps[ZONE2].zoneSetPointTemp);
-        DEBUG_PRINT("SP = %.2f ?F ", pid.setpoint);
-        DEBUG_PRINT("PID = %.2f% \r\n", pid.output);
+    if (currentTime > lastSentTime) 
+    {
+//        DEBUG_PRINT("RT = %.1f ?F, %d ", status.returnTemp, ADC1_ConversionResultGet(Inlet_Temp));
+//        DEBUG_PRINT("ST = %.1f ?F, %d ", status.supplyTemp, ADC1_ConversionResultGet(Outlet_Temp));
+//        DEBUG_PRINT("OT = %.1f ?F, %d \r\n", status.outsideTemp, ADC1_ConversionResultGet(Outside_Temp));
+//        DEBUG_PRINT("1ST = %.1f ?F ", config.temps[ZONE1].zoneSetPointTemp);
+//        DEBUG_PRINT("2ST = %.1f ?F ", config.temps[ZONE2].zoneSetPointTemp);
+//        DEBUG_PRINT("SP = %.2f ?F ", pid.setpoint);
+//        DEBUG_PRINT("PID = %.2f% \r\n", pid.output);
+//        DEBUG_PRINT("T,%.1f,%.1f,%u\r\n", status.supplyTemp, status.outsideTemp, status.onTime);
+        DEBUG_PRINT("T,%.1f,%.1f\r\n", status.supplyTemp, status.outsideTemp);
         lastSentTime = currentTime;   
     }
 }
@@ -1223,7 +1223,7 @@ static void pumpPostPurge(void)
 * Overview: This callback function gets called periodically (1/1ms) by the timer 
  *          interrupt event handler.  
  *          This function is used determine if the PWM outputs have been at 100% 
- *          for 10 seconds.
+ *          for 20 seconds.
 *
 * PreCondition: None
 *
@@ -1233,7 +1233,7 @@ static void pumpPostPurge(void)
 ********************************************************************/
 static void modulatedTimeComplete(void)
 {
-    if(global.boilerModel == EMB_M)
+    if(global.boilerModel == EMB_M) // only use this function if model is EMB_M
     {
         if(pid.output >= 100.0 && global.pwm_on && !global.pwm_delayelapsed)
         {
@@ -1250,7 +1250,7 @@ static void modulatedTimeComplete(void)
             global.pwm_delayelapsed = false;
             int i; 
             for(i=0; i<2; i++)
-            {
+            {   
                 ssr.element[i].isstaging = 0;
             }
         }
