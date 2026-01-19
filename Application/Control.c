@@ -1,5 +1,5 @@
 /***********************************************************************
- * File:   States.c
+ * File:   Control.c
  * Author: lbenda
  *
  * Created on 29 June, 2021, 11:12 AM
@@ -20,11 +20,11 @@
 //******************************************************************************
 // Headers
 //******************************************************************************
-
 #include "Control.h"
 #include "Global.h"
 #include "Model.h"
 #include "Debug.h"
+#include "../BSP/PIcalc.h"
 #include "../BSP/Temperature.h"
 #include "../BSP/Timer_1ms.h"
 #include "../BSP/PID.h"
@@ -37,7 +37,6 @@
 #include "limits.h"
 #include "../mcc_generated_files/pin_manager.h"
 #include "../BSP/Errors.h"
-
 #include "../lib/lib_system.h"
 #include "../lib/lib_comm.h"
 #include "../lib/lib_delay.h"
@@ -58,7 +57,7 @@ extern PythonUART pyuart;
 static void StageElements(void);
 static void debounceISR(void);
 //static void estimate_gpm(void);
-static void updateSysErrors(void);
+//static void updateSysErrors(void);
 static void status_led(void);
 static void pumpPrePurge(void);
 static void pumpPostPurge(void);
@@ -68,8 +67,6 @@ static void StartLEDSequence(void);
 static void updateGasBoiler(bool gasEnabled);
 //static void SwapPWMStage ();
 uint8_t updateStagePWMDuties(float pid_output);
-static inline uint8_t round_to_nearest_10_percent(float x);
-static inline uint8_t percent10_to_on_seconds(uint8_t percent10);
 void Stage1_SoftwarePWM_10s(uint32_t ms10_counter);
 
 //******************************************************************************
@@ -81,8 +78,8 @@ void Stage1_SoftwarePWM_10s(uint32_t ms10_counter);
 // Global Variables
 //******************************************************************************
 volatile uint8_t g_on_seconds_cmd = 0;
-static uint16_t stg1_duty = STG1_DUTYCYCLE;
-static uint16_t stg2_duty = STG2_DUTYCYCLE;
+//static uint16_t stg1_duty = STG1_DUTYCYCLE;
+//static uint16_t stg2_duty = STG2_DUTYCYCLE;
 static uint32_t pwmsecondcounter = 0;
 static uint32_t pump1PreCounter = 0;
 static uint32_t pump2PreCounter = 0;
@@ -92,19 +89,19 @@ static uint16_t debounceDualCounter = SWITCH_DEBOUNCE_TIME_MS;
 
 static uint8_t stageup_count = 0;
 static uint8_t elements[NUM_ELEMENTS] = {0};
-static int last_element_on = -1;
+//static int last_element_on = -1;
 static uint32_t element_active_time[NUM_ELEMENTS] = {0};
 static uint32_t element_accumulated_time[NUM_ELEMENTS] = {0};
-static uint32_t earliest_active_element_time = 0;
+//static uint32_t earliest_active_element_time = 0;
 static uint32_t stageup_start_time = 0;
 static uint8_t stagedown_count = 0;
 static uint32_t stagedown_start_time = 0;
 static uint32_t timeouts[NUM_ELEMENTS] = {0};
 
-static uint32_t powerled_toggle_count = 0;
-static uint32_t powerled_toggle_time = 0;
+//static uint32_t powerled_toggle_count = 0;
+//static uint32_t powerled_toggle_time = 0;
 
-static unsigned long int  mLastSwapTimeMs = 0;
+//static unsigned long int  mLastSwapTimeMs = 0;
 static uint32_t Start_time = 0; // timer to delay stage 2 activation
 //static uint32_t wait_time = 0;  // timer to delay stage 2 activation
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
@@ -113,12 +110,13 @@ bool _busy;  // 1 = we are doing a pwm cycle
 uint8_t timeOn = 0; // how long the stage stays on
 uint8_t duty = 0;   // duty cycle timer
 uint8_t onTime = 0; // PWM on time
+uint8_t test; // for testing code delete after testing
 
 typedef enum {
     STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
 } SwapState_t;
 
-static SwapState_t mLastSwapState = STG1_PWM_STG2_STAGE;
+//static SwapState_t mLastSwapState = STG1_PWM_STG2_STAGE;
 
 /*********************************************************************
 * Function: void initializeElementTypes(void)
@@ -223,24 +221,24 @@ uint8_t updateStagePWMDuties(float pid_output)
     // Low-pass filter on the duty command ---
     // Choose a time constant tau and a sample time Ts (PID Writes here every 16ms).
     // alpha = Ts / (tau_s + Ts);
-    static float duty_smooth = 0.0f;
+//    static float duty_smooth = 0.0f;
 //    const float Ts = 0.016f;       // 16ms typical "old value"
-    const float Ts = 1.0f;       // 1 second #this could be wrong#
-    const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
-    const float alpha = Ts / (tau_s + Ts);
-    
-    // Clamp incoming PID output to 0..100 just in case
-    if(pid_output < 0.0f) pid_output = 0.0f;
-    if(pid_output > 100.0f) pid_output = 100.0f;
+//    const float Ts = 1.0f;       // 1 second #this could be wrong#
+//    const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
+//    const float alpha = Ts / (tau_s + Ts);
+//    
+//    // Clamp incoming PID output to 0..100 just in case
+//    if(pid_output < 0.0f) pid_output = 0.0f;
+//    if(pid_output > 100.0f) pid_output = 100.0f;
     
     // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
-    duty_smooth += alpha * (pid_output - duty_smooth);
+//    duty_smooth += alpha * (pid_output - duty_smooth);
     
     // Snap and convert to 0..10 seconds ON
-    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
-    uint8_t on_seconds = percent10_to_on_seconds(percent10);
-    
-    return on_seconds;
+//    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
+//    uint8_t on_seconds = percent10_to_on_seconds(percent10);
+//    
+//    return on_seconds;
     
     // --- Convert filtered % into 16-bit duty cycle ---
 //    uint16_t duty = (uint16_t)((duty_smooth * 65535.0f) / 100.0f);
@@ -264,39 +262,39 @@ uint8_t updateStagePWMDuties(float pid_output)
 }
 
 /*****************New 1/11/26 *************************************************/
-static inline uint8_t round_to_nearest_10_percent(float x)
-{
-    // Clamp
-    if (x <= 0.0f)   return 0;
-    if (x >= 100.0f) return 100;
-
-    // Nearest 10: add 5 then truncate, then snap to multiple of 10
-    int v = (int)(x + 5.0f);
-    v = (v / 10) * 10;
-
-    // Safety clamp
-    if (v < 0)   v = 0;
-    if (v > 100) v = 100;
-
-    return (uint8_t)v; // {0,10,...,100}
-}
+//static inline uint8_t round_to_nearest_10_percent(float x)
+//{
+//    // Clamp
+//    if (x <= 0.0f)   return 0;
+//    if (x >= 100.0f) return 100;
+//
+//    // Nearest 10: add 5 then truncate, then snap to multiple of 10
+//    int v = (int)(x + 5.0f);
+//    v = (v / 10) * 10;
+//
+//    // Safety clamp
+//    if (v < 0)   v = 0;
+//    if (v > 100) v = 100;
+//
+//    return (uint8_t)v; // {0,10,...,100}
+//}
 
 /******************New 1/11/26 ************************************************/
-static inline uint8_t percent10_to_on_seconds(uint8_t percent10)
-{
-    return (uint8_t)(percent10 / 10); // {0..10}
-}
+//static inline uint8_t percent10_to_on_seconds(uint8_t percent10)
+//{
+//    return (uint8_t)(percent10 / 10); // {0..10}
+//}
 
 /******************New 1/11/26 ***********************************************/
-void Stage1_SoftwarePWM_10s(uint32_t ms10_counter)
-{
+//void Stage1_SoftwarePWM_10s(uint32_t ms10_counter)
+//{
     // Convert 10ms ticks -> seconds tick index, then fold into 10-second window
 //    uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
 //
 //    bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
 //    if(on)
 //        STAGE1_SetHigh();
-}
+//}
             
 /*********************************************************************
 * Function: void controlInitialize(void)
@@ -332,7 +330,7 @@ void controlInitialize(void)
     //when the timer interrupts occur (in this case at 1:1 rate, so StageElements()
     //executes once per 1ms).
     TIMER_RequestTick(&StageElements, 1);  // turn stages on/off as needed
-    TIMER_RequestTick(&updateSysErrors, 1);
+//    TIMER_RequestTick(&updateSysErrors, 1);
     TIMER_RequestTick(&debounceISR, 1);
     TIMER_RequestTick(&status_led, 1);
     TIMER_RequestTick(&pumpPrePurge, 1);
@@ -366,57 +364,57 @@ void StartLEDSequence(void)
 }
 
 //################# TESTING AREA #######################################
-uint8_t PIcalc(float pi_output)
-{
-    volatile float pid_ = pi_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
-    
-    // TODO: add PI section here 1/16/26
-    volatile float pi_error;
-    volatile float Pi_output;
-    volatile float iterm;
-
-    pi_error = (float)setpoint - sensor;
-    
-    if(fabs(pi_error) < deadband)  // make sure error is not negative
-        pi_error = 0.0f;
-    
-    iterm += ki * pi_error * Ts;
-    Pi_output = pi_error + iterm;
-    Pi_output = (kp * pi_error) + iterm;
-    
-    if(Pi_output < 0.0f)
-        Pi_output = 0.0f;
-    
-    if(Pi_output > 100.0f)
-        Pi_output = 100.0f;
-    
-    return (uint8_t)(Pi_output + 0.5f); // rounded
-    
-    // Clamp incoming PID output to 0..100 just in case
-    if(Pi_output < 0.0f) 
-    {   // TODO: add code to turn off PWM stage
-        Pi_output = 0.0f;
-        status._PWM = INACTIVE; // output is off;
-    }
-    if(Pi_output > 100.0f) 
-    {   // TODO: add code to turn on PWM output 100% no PWM
-        Pi_output = 100.0f;
-        status._PWM = INACTIVE; // output is full on
-    }
-    
-    if((Pi_output > 0.0f)||(Pi_output < 100))
-        status._PWM = ACTIVE;   // output is currently using PWM
+//uint8_t PIcalc(float pi_output)
+//{
+//    volatile float pid_ = pi_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
+//    
+//    // TODO: add PI section here 1/16/26
+//    volatile float pi_error;
+//    volatile float Pi_output;
+//    volatile float iterm;
+//
+//    pi_error = (float)setpoint - sensor;
+//    
+//    if(fabs(pi_error) < deadband)  // make sure error is not negative
+//        pi_error = 0.0f;
+//    
+//    iterm += ki * pi_error * Ts;
+//    Pi_output = pi_error + iterm;
+//    Pi_output = (kp * pi_error) + iterm;
+//    
+//    if(Pi_output < 0.0f)
+//        Pi_output = 0.0f;
+//    
+//    if(Pi_output > 100.0f)
+//        Pi_output = 100.0f;
+//    
+//    return (uint8_t)(Pi_output + 0.5f); // rounded
+//    
+//    // Clamp incoming PID output to 0..100 just in case
+//    if(Pi_output < 0.0f) 
+//    {   // TODO: add code to turn off PWM stage
+//        Pi_output = 0.0f;
+//        status._PWM = INACTIVE; // output is off;
+//    }
+//    if(Pi_output > 100.0f) 
+//    {   // TODO: add code to turn on PWM output 100% no PWM
+//        Pi_output = 100.0f;
+//        status._PWM = INACTIVE; // output is full on
+//    }
+//    
+//    if((Pi_output > 0.0f)||(Pi_output < 100))
+//        status._PWM = ACTIVE;   // output is currently using PWM
     
     // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
 //    duty_smooth += alpha * (pid_output - duty_smooth);
     
     // Snap and convert to 0..10 seconds ON
 //    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
-    uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
-    uint8_t on_seconds = percent10_to_on_seconds(percent10);
-    
-    return on_seconds;
-}
+//    uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
+//    uint8_t on_seconds = percent10_to_on_seconds(percent10);
+//    
+//    return on_seconds;
+//}
 
 /* ## TESTING GET PWM ON TIME: delete after testing ##*/
 void testing(void)
@@ -425,11 +423,13 @@ void testing(void)
     {
         if((ms10_counter - previous10ms) >= 100)
         {
-            PIDCompute(&pid); 
+//            PIDCompute(&pid); 
 //            status.one_second = ON;
 //            pid.output = 50.00;
 //            onTime = updateStagePWMDuties(pid.output);
-            onTime = PIcalc(pid.output);
+            updateThermistors(); // for testing
+            test = 1;
+            onTime = PIcalc();
 //            Stage1_SoftwarePWM_10s(onTime);
 //            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
 //            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
@@ -440,6 +440,9 @@ void testing(void)
 }
 
 //^^^^^^^^^^^^^^ PWM TESTING ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/**
+ * @brief set stage1 on / off cycle
+ */
 void PWMduty(void)
 {    
     if(!_busy)
@@ -682,7 +685,7 @@ void controlTasks(void)
 /*********************************************************************
 * Function: void millis_isr(void)
 *
-* Overview: TMR3 interrupt service routine refresh c_millis
+* Overview: TMR2 interrupt service routine refresh c_millis
 *
 * PreCondition: None
 *
@@ -768,14 +771,14 @@ static void status_led(void)
 /**
  * @brief Update All System Error States
  */
-static void updateSysErrors(void)
-{
+//static void updateSysErrors(void)
+//{
  /* Obsoleting due to EC removal. Maintaining commented code for possible future use */
 //   checkAutoLockout();
 //   checkLowTemperature();
 //   checkHighTemperature();
 //   checkHeatFailure();
-}
+//}
 
 /*********************************************************************
 * Function: static void updateGasBoiler(bool gasEnabled)
@@ -888,7 +891,7 @@ void updateThermistors(void)
 
     static time_t lastSentTime = 0;
     time_t currentTime = c_millis() / 100;  // Assuming c_millis() returns time in milliseconds
-
+    test = 2;   // testing
     // Reset count if it's a new day
     if (currentTime > lastSentTime) {
         DEBUG_PRINT("RT = %.1f ?F, %d ", status.returnTemp, ADC1_ConversionResultGet(Inlet_Temp));
@@ -901,6 +904,7 @@ void updateThermistors(void)
         lastSentTime = currentTime;   
     }
 }
+
 /*********************************************************************
 * Function: static void updateWarmWeather(void)
 *
@@ -1226,7 +1230,6 @@ static void pumpPostPurge(void)
 * Input:  None
 *
 * Output: None
-*
 ********************************************************************/
 static void modulatedTimeComplete(void)
 {

@@ -50,7 +50,6 @@ static bool configured = false;
 * Input:  handle - the function that was handling the tick request
 *
 * Output: None
-*
 ********************************************************************/
 void TIMER_CancelTick(TICK_HANDLER handle)
 {
@@ -76,7 +75,6 @@ void TIMER_CancelTick(TICK_HANDLER handle)
  *         rate - the number of ticks per event.
  *
  * Output: bool - true if successful, false if unsuccessful
- *
  ********************************************************************/
 bool TIMER_RequestTick ( TICK_HANDLER handle , uint32_t rate )
 {
@@ -98,7 +96,6 @@ bool TIMER_RequestTick ( TICK_HANDLER handle , uint32_t rate )
             return true;
         }
     }
-
     return false;
 }
 
@@ -112,7 +109,6 @@ bool TIMER_RequestTick ( TICK_HANDLER handle , uint32_t rate )
  * Input:  None
  *
  * Output: bool - true if successful, false if unsuccessful
- *
  ********************************************************************/
 bool TIMER_SetConfiguration ( TIMER_CONFIGURATIONS configuration )
 {

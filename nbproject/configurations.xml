@@ -21,6 +21,7 @@
         <itemPath>BSP/PPS.h</itemPath>
         <itemPath>BSP/Errors.h</itemPath>
         <itemPath>BSP/sk6812.h</itemPath>
+        <itemPath>BSP/PIcalc.h</itemPath>
       </logicalFolder>
       <logicalFolder name="lib" displayName="lib" projectFiles="true">
         <itemPath>lib/lib_json.h</itemPath>
@@ -89,6 +90,7 @@
         <itemPath>BSP/PPS.c</itemPath>
         <itemPath>BSP/Errors.c</itemPath>
         <itemPath>BSP/sk6812.c</itemPath>
+        <itemPath>BSP/PIcalc.c</itemPath>
       </logicalFolder>
       <logicalFolder name="lib" displayName="lib" projectFiles="true">
         <itemPath>lib/lib_utils.c</itemPath>
@@ -142,7 +144,7 @@
         <targetDevice>PIC24FJ512GL405</targetDevice>
         <targetHeader></targetHeader>
         <targetPluginBoard></targetPluginBoard>
-        <platformTool>ICD4Tool</platformTool>
+        <platformTool>pk4hybrid</platformTool>
         <languageToolchain>XC16</languageToolchain>
         <languageToolchainVersion>2.10</languageToolchainVersion>
         <platform>3</platform>
@@ -362,7 +364,7 @@
         <property key="debugoptions.debug-startup" value="Use system settings"/>
         <property key="debugoptions.reset-behaviour" value="Use system settings"/>
         <property key="debugoptions.simultaneous.debug" value="false"/>
-        <property key="debugoptions.useswbreakpoints" value="true"/>
+        <property key="debugoptions.useswbreakpoints" value="false"/>
         <property key="event.recorder.debugger.behavior" value="Running"/>
         <property key="event.recorder.enabled" value="false"/>
         <property key="event.recorder.scvd.files" value=""/>

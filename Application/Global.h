@@ -168,9 +168,7 @@ typedef struct
     double warmWxShutdown;
     uint8_t outdoorResetSetting;
     //store other data, time on, number of times active, last run time
-}
-tempStatus_st;
-
+}tempStatus_st;
 
 
 typedef struct

@@ -42,7 +42,6 @@ unsigned long int c_millis(void);
 float outdoorReset (float targetTemp, uint8_t efficiency);
 //uint8_t updateStagePWMDuties(float pid_output)
 void testing(void);
-uint8_t PIcalc(float pid_output);
 void PWMduty(void);
 
 #ifdef	__cplusplus

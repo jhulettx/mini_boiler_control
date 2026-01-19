@@ -228,11 +228,10 @@ void dip4_isr(void)
  * Created: April 24, 2018
  * Modified: July 28, 2022  change name of function
  * 
- * Function: gets called on interrupt of bit1 when ever the dial
- *           is turned, sw1 bit switch is read, load temperature 
- *           set point as it corresponds to switch position, if 
- *           the HI temp jumper is in place, add 50 degrees to the 
- *           set point. 
+ * Function: gets called on interrupt of bit1 when ever the dial is turned, sw1 
+ *           bit switch is read, load temperature set point as it corresponds to 
+ *           switch position, if the HI temp jumper is in place, add 20 degrees 
+ *           to the set point. 
  ******************************************************************/
 void ReadZone1Temp(void) 
 {
