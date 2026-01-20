@@ -238,6 +238,7 @@ float updateSystemSetpoint(void)
 {
     float setpoint;
     disableTMR1Interrupts();
+  // ODR = out door reset 
     
     if(pin.hightemp) //Zone 1 is High Temp Priority, only Zone 2 can be in ODR mode
     {

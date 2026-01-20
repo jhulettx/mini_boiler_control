@@ -94,30 +94,29 @@ typedef struct
     uint32_t startTimeForHighTemperature;  /* Timestamp for when Heat Call and Temp Is Too High */
     interruptStatus_et FAST_TEMP_RISE;     /* Boiler Supply Temp rising faster than 5 deg / 10 sec  */
     interruptStatus_et ICE_DETECTED;       /* Supply Temp less than 32 degrees F */
-}errors_st;
+}errors_st; // error section is not currently in use 1/19/26
 
 typedef struct
-{
-    // 
+{ 
     // State of the input(s)
     // INACTIVE:  Pin Input is off.
     // ACTIVE: Pin Input is on.
     // 
-    interruptStatus_et tmr1_isr;
-    interruptStatus_et w1_stat;
-    interruptStatus_et w2_stat;
-    interruptStatus_et lmcsw;
+    interruptStatus_et tmr1_isr;   // timer 1 interrupt service 
+    interruptStatus_et w1_stat;    // stat 1 input
+    interruptStatus_et w2_stat;    // stat 2 input 
+    interruptStatus_et lmcsw;      // LMC active = electric mode 
     interruptStatus_et autohighlimit;
     uint32_t autohighlimitcount;
     interruptStatus_et manhighlimit;
     interruptStatus_et eheat;
     interruptStatus_et assem;
     interruptStatus_et hightemp;
-    interruptStatus_et dualfuel;
-    interruptStatus_et dip1;
+    interruptStatus_et dualfuel;  // active = front switch in gas position
+    interruptStatus_et dip1;      // dip 1 - 3 controls zone 2 set point
     interruptStatus_et dip2;
     interruptStatus_et dip3;
-    interruptStatus_et dip4;    
+    interruptStatus_et dip4;      // controls mode switch up = PWM 
 }pinInputs_st;
 
 typedef struct
@@ -159,8 +158,7 @@ typedef struct
     int32_t postPurge_s;
     int32_t prePurge_s;
     //store other data, time on, number of times active, last run time
-}
-pumpStatus_st;
+}pumpStatus_st;
 
 typedef struct
 {
@@ -215,7 +213,6 @@ typedef struct
     float estBTU;          /* estimated instantaneous BTU production */
     errors_st errors;      /* struct for system errors */ 
 //    activeStatus_et one_second; // one second flag ON = one second has passed
-    interruptStatus_et _PWM; // ACTIVE = PWM is running
     uint8_t onTime;         // PWM calculated on time
 }GlobalStatus;
 

@@ -106,7 +106,7 @@ void ppsMapping(char rp_num, char input_output, char funct_name)
                     ssr.element[STG1].elementCtrlType = _STAGE;
                 }
                 lockPPS();
-                STGS_On();
+//    1/20/26 jh  STGS_On();
                 break; 
             case STG2:
                 STGS_Off(); 

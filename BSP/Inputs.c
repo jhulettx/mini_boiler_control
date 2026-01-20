@@ -499,8 +499,8 @@ void ReadInputs(void)
         if(LMC_GetValue()) //switched into electric mode, but system currently load managed.
         {
             EL_LED_SetHigh();
+            //global.gasboilerenabled = false;
         }
-        //global.gasboilerenabled = false;
     }
     
     if(!DIP1_GetValue())    //DIP1 SW On, Active = Logic 0

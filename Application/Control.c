@@ -102,7 +102,7 @@ static uint32_t timeouts[NUM_ELEMENTS] = {0};
 //static uint32_t powerled_toggle_time = 0;
 
 //static unsigned long int  mLastSwapTimeMs = 0;
-static uint32_t Start_time = 0; // timer to delay stage 2 activation
+static uint32_t Start_time = 0; // delay timer  
 //static uint32_t wait_time = 0;  // timer to delay stage 2 activation
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
@@ -363,59 +363,6 @@ void StartLEDSequence(void)
     }  
 }
 
-//################# TESTING AREA #######################################
-//uint8_t PIcalc(float pi_output)
-//{
-//    volatile float pid_ = pi_output; // <-- USE "pid_" in the watch table XC16 work around for debugging
-//    
-//    // TODO: add PI section here 1/16/26
-//    volatile float pi_error;
-//    volatile float Pi_output;
-//    volatile float iterm;
-//
-//    pi_error = (float)setpoint - sensor;
-//    
-//    if(fabs(pi_error) < deadband)  // make sure error is not negative
-//        pi_error = 0.0f;
-//    
-//    iterm += ki * pi_error * Ts;
-//    Pi_output = pi_error + iterm;
-//    Pi_output = (kp * pi_error) + iterm;
-//    
-//    if(Pi_output < 0.0f)
-//        Pi_output = 0.0f;
-//    
-//    if(Pi_output > 100.0f)
-//        Pi_output = 100.0f;
-//    
-//    return (uint8_t)(Pi_output + 0.5f); // rounded
-//    
-//    // Clamp incoming PID output to 0..100 just in case
-//    if(Pi_output < 0.0f) 
-//    {   // TODO: add code to turn off PWM stage
-//        Pi_output = 0.0f;
-//        status._PWM = INACTIVE; // output is off;
-//    }
-//    if(Pi_output > 100.0f) 
-//    {   // TODO: add code to turn on PWM output 100% no PWM
-//        Pi_output = 100.0f;
-//        status._PWM = INACTIVE; // output is full on
-//    }
-//    
-//    if((Pi_output > 0.0f)||(Pi_output < 100))
-//        status._PWM = ACTIVE;   // output is currently using PWM
-    
-    // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
-//    duty_smooth += alpha * (pid_output - duty_smooth);
-    
-    // Snap and convert to 0..10 seconds ON
-//    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
-//    uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
-//    uint8_t on_seconds = percent10_to_on_seconds(percent10);
-//    
-//    return on_seconds;
-//}
-
 /* ## TESTING GET PWM ON TIME: delete after testing ##*/
 void testing(void)
 {    
@@ -448,12 +395,12 @@ void PWMduty(void)
     if(!_busy)
     {
         timeOn = onTime;    // load stage on time
-        duty = dutyCycle;
+        duty = dutyCycle;   // 10s duty
     }
     
-    if(status._PWM)
-    {
-        _busy = 1;
+    if(global.pwm_on)  // are we in PWM mode
+    {   
+        _busy = 1;  // yes, set busy flag so we can finish a complete duty cycle
     }
     
     if(timeOn)
@@ -467,7 +414,7 @@ void PWMduty(void)
     }
     
     if((timeOn)||(duty))
-    {
+    {   // decrement counters
         if(timeOn)
             timeOn--;
         duty--;
@@ -507,23 +454,23 @@ void controlTasks(void)
   /*\/\/\/\/\/\/\/ New Section JH \/\/\/\/\/\/\/\/\\/\/\/\*/
 //            if((pin.w1_stat || pin.w2_stat)&&(global.SupplySensorOk == true))
 //            {
-//                if((ms10_counter - previous10ms) >= 100)
-//                {
-//                    onTime = PIcalc();
-//                    previous10ms = ms10_counter;
-//                    PWMduty();  // go handle PWM duties
-//                }
+                if((ms10_counter - previous10ms) >= 100)
+                {
+                    onTime = PIcalc();
+                    previous10ms = ms10_counter;
+                    PWMduty();  // go handle PWM duties
+                }
 //            } // end of new section
      /*&&&&&&&&&&&&& This is the old section &&&&&&&&&&&&&&&&&&*/
-            pid.input = status.supplyTemp;
-            if(global.SupplySensorOk == true)
-            {   
-                if((CurrentTime-lastPIDTime)>=16)
-                {
-                    PIDCompute(&pid);     
-                    lastPIDTime=CurrentTime;
-                }    
-            }
+//            pid.input = status.supplyTemp;
+//            if(global.SupplySensorOk == true)
+//            {   
+//                if((CurrentTime-lastPIDTime)>=16)
+//                {
+//                    PIDCompute(&pid);     
+//                    lastPIDTime=CurrentTime;
+//                }    
+//            }
 //            else
 //            {
 //                pid.output = 00.0;
@@ -567,70 +514,75 @@ void controlTasks(void)
         {  
         // TODO: Update this E active section
             updateThermistors();
-            
+            // TODO: set up electric LED to flash while the E jumper is in place
+            if((CurrentTime - lastPIDTime) >= 500)
+            {   
+                EL_LED_Toggle();
+                lastPIDTime=CurrentTime;
+            }    
+
             config.temps[ZONE1].zoneSetPointTemp = 180.0;
             config.temps[ZONE2].zoneSetPointTemp = 180.0;
-
+            test = 6; // delete after testing
             if(pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE && pin.lmcsw == ACTIVE)
             {        
-                ZONEPUMP_IsCommanded(ZONE1, ACTIVE);
+                ZONEPUMP_IsCommanded(ZONE1, ACTIVE); // turn on pumps
                 ZONEPUMP_IsCommanded(ZONE2, ACTIVE);
                 if(status.supplyTemp>=pid.setpoint)
                 {   // if the tank outlet is higher than the set point, kill stages
                     pid.output=0.0;
                     updateStagePWMDuties(pid.output);
-                    for(int i=0;i<2;i++)
-                    {
-                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-                        {
+//                    for(int i=0;i<2;i++)
+//                    {
+//                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
+//                        {
                             STGS_Off();
-                        }
-                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE) 
-                        {
-                            manSSR(i, 0);         
-                            ssr.element[i].isstaging = 0; 
-                        } 
-                    }
+//                        }
+//                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE) 
+//                        {
+//                            manSSR(i, 0);         
+//                            ssr.element[i].isstaging = 0; 
+//                        } 
                 }
-                else
+                else  // temp is good
                 {
                     pid.output = 100.0;
-                    updateStagePWMDuties(pid.output);
+//                    updateStagePWMDuties(pid.output);
                     STGS_On(); 
-
-                int i;
-                for(i = 0; i < 2; i++)
-                {    
-                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-                    {
-                        STGS_On();
-                    }
-                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
-                    {   
-                        if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
-                        {   if(Start_time == 0)
-                            { 
-                                Start_time = c_millis();
-                            }
-                            if((c_millis()- Start_time)>=10000)
-                            {
-                              manSSR(i, 1);         
-                              ssr.element[i].isstaging = 1;
-                            }
-                            else
-                            {
-                                manSSR(i, 0);         
-                              ssr.element[i].isstaging = 0;
-                            }
-                        }
-                        else
-                        {
-                            Start_time = 0;
-                            manSSR(i, 0);         
-                            ssr.element[i].isstaging = 0;
-                        }
-                            if((pid.output)<=0.0)
-                            {
+                }
+//                int i;
+//                for(i = 0; i < 2; i++)
+//                {    
+//                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
+//                    {
+//                        STGS_On();
+//                    }
+//                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
+//                    {   
+//                        if((pid.setpoint-status.supplyTemp)>TEMP_DIFF_WITHIN_2_DEGREES)
+// ***************        {   if(Start_time == 0)
+//                            { 
+//                                Start_time = c_millis();
+//                            }
+//                            if((c_millis()- Start_time)>=10000)
+//                            {
+//                              manSSR(i, 1);         
+//                              ssr.element[i].isstaging = 1;
+//                            }
+//                            else
+//                            {
+//                                manSSR(i, 0);         
+//                              ssr.element[i].isstaging = 0;
+//                            }
+//                    }
+//                    else
+//                    {
+//                        Start_time = 0;
+//                        manSSR(i, 0);         
+//                        ssr.element[i].isstaging = 0;
+//                    }
+//                            if((pid.output)<=0.0)
+//                            {
 //                                for(int i = 0; i < 2; i++)
 //                                {
 //                                    if(ssr.element[i].elementCtrlType == _STAGE)
@@ -638,33 +590,33 @@ void controlTasks(void)
 //                                         // TO DO
 //                                    }
 //                                }
-                            }
-                    }
-                }
-                }
+//                            }
+//                    }
+//                }
             }
+//            }
             if(pin.autohighlimit == ACTIVE || pin.manhighlimit == ACTIVE || pin.lmcsw == INACTIVE)
-            {
+            {   // one of the hi-limits is open or LMC is open 
                 pid.output = 0.0;
                 updateStagePWMDuties(pid.output);
-                //STGS_Off(); 
+                STGS_Off(); 
 
-                int i;
-                for(i = 0; i < 2; i++)
-                {
-                     if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-                    {
-                        STGS_Off();
-                    }
-                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
-                    {
-                        manSSR(i, 0);
-                        ssr.element[i].isstaging = 0;
-                    }
-                }
+//                int i;
+//                for(i = 0; i < 2; i++)
+//                {
+//                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
+//                    {
+//                        STGS_Off();
+//                    }
+//                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
+//                    {
+//                        manSSR(i, 0);
+//                        ssr.element[i].isstaging = 0;
+//                    }
+//                }
             }
-        }  
-    }
+        } // end of E active section 
+    } // end of if(not in test mode)
     else
     {
         updateThermistors(); //continually update thermistor readings if in test mode
@@ -788,7 +740,7 @@ static void updateGasBoiler(bool gasEnabled)
 {
     if(global.inTestMode == false)
     {
-        if(!pin.dualfuel) //not manually commanded to be in gas mode
+        if(!pin.dualfuel) // front switch not in gas position
         {
             if(gasEnabled)
             {
@@ -806,7 +758,7 @@ static void updateGasBoiler(bool gasEnabled)
                 Output_IsCommanded(EXTBOILER, OFF);
             }
         }
-        else //manually commanded to be in gas mode
+        else // front switch in gas position 
         {
             if(pin.w1_stat || pin.w2_stat)
             {
@@ -1214,7 +1166,6 @@ static void pumpPostPurge(void)
             }
         }
     }
-
 }
 
 /*********************************************************************
@@ -1224,7 +1175,8 @@ static void pumpPostPurge(void)
  *          interrupt event handler.  
  *          This function is used determine if the PWM outputs have been at 100% 
  *          for 20 seconds.
-*
+*           This function is only used for EMB_M mode.
+ * 
 * PreCondition: None
 *
 * Input:  None
@@ -1235,16 +1187,19 @@ static void modulatedTimeComplete(void)
 {
     if(global.boilerModel == EMB_M) // only use this function if model is EMB_M
     {
-        if(pid.output >= 100.0 && global.pwm_on && !global.pwm_delayelapsed)
+//        if(pid.output >= 100.0 && global.pwm_on && !global.pwm_delayelapsed)
+        if(onTime >= 10 && global.pwm_on && !global.pwm_delayelapsed)
         {
             pwmsecondcounter++;
-            if(pwmsecondcounter >= PWM_FULL_DELAY_TIME_MS)
+            if(pwmsecondcounter >= PWM_FULL_DELAY_TIME_MS)  // 20s delay
             {
                 pwmsecondcounter = 0;
                 global.pwm_delayelapsed = true;
             }
         }
-        if(pid.output < 100.0 || !global.pwm_on)
+        
+//        if(pid.output < 100.0 || !global.pwm_on)
+        if(onTime < 10 || !global.pwm_on)
         {
             pwmsecondcounter = 0;
             global.pwm_delayelapsed = false;
@@ -1255,11 +1210,10 @@ static void modulatedTimeComplete(void)
             }
         }
     }
-    else
-    {
-        
-    }
-
+//    else
+//    {
+//        
+//    }
 }
 
 /*********************************************************************
@@ -1270,7 +1224,7 @@ static void modulatedTimeComplete(void)
  *          This function is used to periodically sample the PWM output and 
  *          implements a staging algorithm to add/remove the relay stage 
  *          without creating transient spike loading on the building power.
-*
+*           This 
 * PreCondition: None
 *
 * Input:  None
@@ -1287,8 +1241,8 @@ static void StageElements(void)
             uint32_t current_time = c_millis();
                          
             if((!pin.dualfuel) && (pin.w1_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) // added || pin.w2_stat
-                    && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone || global.pump2prepurgedone) 
-                    && (global.boilerModel == EMB_R) && (status.warmwxactivated == OFF)) 
+                && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone || global.pump2prepurgedone) 
+                && (global.boilerModel == EMB_R) && (status.warmwxactivated == OFF)) 
             {
                 if(pid.output == 0.0)
                 {
@@ -1435,8 +1389,7 @@ static void StageElements(void)
                             }
                         }
                     }
-                }
-                
+                }  
             }
             else //heat call not active, error popped up, purge not done, etc. 
             {    //turn off stages, except timeouts.
@@ -1467,6 +1420,6 @@ static void StageElements(void)
                 global.pump1prepurgedone = 0;
                 global.pump2prepurgedone = 0;
             }
-        }
+        } // end of if not E heat
     }
 }

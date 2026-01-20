@@ -5,7 +5,7 @@
  * Created on May 10th, 2021, 2:04 PM
  */
 
-//*********************************************************************************
+//******************************************************************************
 // PWM Library Version 1.0.0
 // 
 // Revision: 1.0
@@ -25,15 +25,18 @@
 
 #include <xc.h>
 #include <stdbool.h>
+#include <stdint.h>
 //#include "../mcc_generated_files/mccp8_compare.h"
 //#include "../mcc_generated_files/mccp7_compare.h"
  
 //******************************************************************************
 // Global Variables
 //******************************************************************************
+static uint32_t stg2_on_delay = 0;
 
 extern GlobalControl global; //specify global control variables set through user
 extern elementCtrl_st ssr;
+extern pinOutputs_st outputs;
 
 void STG_SetPWMDuty(uint16_t all_stg_dutycycle)
 {
@@ -52,14 +55,26 @@ void STG_SetPWMDutyToElement1(uint16_t duty)
 void STGS_On(void) 
 { 
 //    if(ssr.element[0].elementCtrlType == _PWM && global.ismccp8Enabled == false)
-    if(ssr.element[0].elementCtrlType == _PWM)
-    {  // this is stage 1
+//    if(ssr.element[0].elementCtrlType == _PWM)
+//    {  // this is stage 1
 //        MCCP8_COMPARE_Start();
 //        global.ismccp8Enabled = true;
 //        global.ismccp7Enabled = false;
-        STAGE1_SetHigh();
-        global.pwm_on = true;
+        
+    STAGE1_SetHigh();
+    outputs.stg1 = ON;
+    
+    if(stg2_on_delay == 0)
+        stg2_on_delay = c_millis();
+    
+    if((c_millis() - stg2_on_delay) >= 5000)
+    {   // wait 5 seconds then turn on stage 2
+        STAGE2_SetHigh();
+        outputs.stg2 = ON;
+        stg2_on_delay = 0;  // reset counter
     }
+//        global.pwm_on = true;
+//    }
 
 //    if(ssr.element[1].elementCtrlType == _PWM && global.ismccp7Enabled == false)
     //if(ssr.element[1].elementCtrlType == _PWM)
@@ -94,8 +109,10 @@ void STGS_Off(void)
 //    global.ismccp8Enabled = false;
 //    global.ismccp7Enabled = false;
     STAGE1_SetLow();
+    //TODO: add stage 1 inactive flag
     STAGE2_SetLow();
-    global.pwm_on = false;
+    //TODO: add stage 2 inactive flag
+//    global.pwm_on = false;
     
 //    for (int i = 0; i < 2; i++)
 //        ssr.element[i].ismodulating = 0;

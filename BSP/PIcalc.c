@@ -23,6 +23,8 @@ static uint8_t round_to_nearest_10_percent(float yyz);
 
 uint8_t stop;
 
+extern GlobalControl global;
+
 /**
 *  PIcalc  Calculate PI output
 */
@@ -53,16 +55,16 @@ uint8_t PIcalc(void)
     if(output < 0.0f) 
     {   
         output = 0.0f;
-        status._PWM = INACTIVE; // clear flag to turn off PWM
+        global.pwm_on = INACTIVE; // we are not using PWM
     }
     if(output > 100.0f) 
     {   
         output = 100.0f;
-        status._PWM = INACTIVE; // clear flag so output is 100% on
+        global.pwm_on = INACTIVE; // we are not using PWM
     }
     
     if((output > 0.0f)||(output < 100))
-        status._PWM = ACTIVE;   // output is currently using PWM
+        global.pwm_on = ACTIVE;   // output is currently using PWM
     
     // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
     //duty_smooth += alpha * (pid_output - duty_smooth);
