@@ -54,6 +54,7 @@ void STG_SetPWMDutyToElement1(uint16_t duty)
 
 void STGS_On(void) 
 { 
+    printf("stages ON \r\n"); // @@@@@@@@@@@@@@@@@@@@@@@@@@@@
 //    if(ssr.element[0].elementCtrlType == _PWM && global.ismccp8Enabled == false)
 //    if(ssr.element[0].elementCtrlType == _PWM)
 //    {  // this is stage 1
@@ -103,15 +104,13 @@ void STGS_On(void)
 
 void STGS_Off(void) 
 {    
-//    MCCP8_COMPARE_Stop();
-//    MCCP7_COMPARE_Stop();
-    
+    printf("stages OFF \r\n"); //@@@@@@@@@@@@@@@@@@@@@@@@@@
 //    global.ismccp8Enabled = false;
 //    global.ismccp7Enabled = false;
     STAGE1_SetLow();
-    //TODO: add stage 1 inactive flag
+    outputs.stg1 = OFF;
     STAGE2_SetLow();
-    //TODO: add stage 2 inactive flag
+    outputs.stg2 = OFF;
 //    global.pwm_on = false;
     
 //    for (int i = 0; i < 2; i++)

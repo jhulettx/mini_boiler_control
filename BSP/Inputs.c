@@ -284,6 +284,7 @@ void ReadZone1Temp(void)
     {                   // yes.. add 20 deg f to current set point
         config.temps[ZONE1].zoneSetPointTemp = config.temps[ZONE1].zoneSetPointTemp + 20;   
     }
+    
     COMM_sendData(COMM_CFG_10, &config.temps[ZONE1].outdoorResetSetting);
     COMM_sendData(COMM_CFG_13, &config.temps[ZONE1].zoneSetPointTemp);
 }

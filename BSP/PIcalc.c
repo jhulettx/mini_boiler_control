@@ -35,7 +35,7 @@ uint8_t PIcalc(void)
 
     // calc error - subtract current boiler output temp from desired temp
     pi_error = (float)config.temps[ZONE1].zoneSetPointTemp - status.supplyTemp;
-    stop = 0; // bp delete after test
+    
     if(fabs(pi_error) < deadband)  // make sure error is not negative
         pi_error = 0.0f;
     
@@ -63,8 +63,8 @@ uint8_t PIcalc(void)
         global.pwm_on = INACTIVE; // we are not using PWM
     }
     
-    if((output > 0.0f)||(output < 100))
-        global.pwm_on = ACTIVE;   // output is currently using PWM
+//    if((output > 0.0f)||(output < 100))
+//        global.pwm_on = ACTIVE;   // output is currently using PWM
     
     // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
     //duty_smooth += alpha * (pid_output - duty_smooth);
@@ -73,7 +73,9 @@ uint8_t PIcalc(void)
     uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
     printf("On Time = %u\r\n", percent10);
     stop = 4;  // delete after testing
-//    status.onTime = percent10; // copy percent10 and make it global for printing
+    if((percent10 >= 0)&&(percent10 < 10))
+        global.pwm_on = ACTIVE;   // output is currently using PWM
+    
     return percent10;
 }
 

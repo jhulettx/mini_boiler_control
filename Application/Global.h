@@ -38,7 +38,7 @@ extern "C" {
 #define STAGEDOWN_DELAY_MS 5000     //Production value 5 seconds
 #define STG_TIMEOUT_MS 120000       //Production value, timeout between staging events for independent stat calls.
 #endif
-    
+
 typedef enum
 {
     INACTIVE,

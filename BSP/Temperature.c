@@ -12,7 +12,7 @@
 
 //If set to 'F', results will be printed in Fahrenheit
 //Threshold inputs will be considered as numbers in Fahrenheit
-static char tempUnit = DEFAULT_TEMP_UNIT;
+//static char tempUnit = DEFAULT_TEMP_UNIT;
 
 // ADC Value to Temperature for NTC Thermistor.
 //						
