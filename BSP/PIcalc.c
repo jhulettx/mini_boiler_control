@@ -73,8 +73,8 @@ uint8_t PIcalc(void)
     uint8_t percent10  = round_to_nearest_10_percent(Pi_output);
     printf("On Time = %u\r\n", percent10);
     stop = 4;  // delete after testing
-    if((percent10 >= 0)&&(percent10 < 10))
-        global.pwm_on = ACTIVE;   // output is currently using PWM
+//    if((percent10 >= 0)&&(percent10 < 10))
+//        global.pwm_on = ACTIVE;   // output is currently using PWM
     
     return percent10;
 }

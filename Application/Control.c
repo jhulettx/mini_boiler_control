@@ -107,6 +107,7 @@ static uint32_t Start_time = 0; // delay timer
 //static uint32_t wait_time = 0;  // timer to delay stage 2 activation
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
+static uint32_t PWM_10ms;      // holds previous value of ms10_counter used in PWM
 bool _busy;  // 1 = we are doing a pwm cycle
 static uint8_t timeOn = 0; // how long the stage stays on
 uint8_t duty = 0;   // duty cycle timer
@@ -300,7 +301,7 @@ uint8_t spCalc(void)
     {
         Ctemp = (uint8_t)temp;
     }
-    test = Ctemp;   // <-- easy to watch in debugger
+    
     return(Ctemp);
 }
             
@@ -329,7 +330,8 @@ void controlInitialize(void)
     global.inTestMode = false; //disables test mode after reset 
     pyuart.msgRdyFlag = 0;
     
-    STGS_Off();
+    STGS_Off(); // start with stages off and PWM off
+    global.pwm_on = INACTIVE;
     
     //Turn on a timer, so to generate periodic interrupts.
     TIMER_SetConfiguration(TIMER_CONFIGURATION_1MS);
@@ -396,44 +398,41 @@ void testing(void)
 
 //^^^^^^^^^^^^^^ PWM TESTING ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 /**
- * @brief set stage1 on / off cycle
+ * @brief set stage1 on / off % cycle, keep stage1 on until the counter = 0
  */
 void PWMduty(void)
-{ 
-    if(onTime <= 9) 
-    {   
-        printf("Do PWM \r\n");  // Section 4 PWM @@@@@@@@@@@@@@@@@@@@@@@@
-        if(!_busy)
-        {
-            timeOn = onTime;    // load stage on time
-            duty = dutyCycle;   // 10s duty
-        }
-    
-        if(global.pwm_on)  // are we in PWM mode
-        {   
-            _busy = 1;  // yes, set busy flag so we can finish a complete duty cycle
-        }
-    
-        if(timeOn)
-        {
-            STAGE1_SetHigh();
-        }
-
-        if((!timeOn)&&(duty))
-        {
-            STAGE1_SetLow();
-        }
-
-        if((timeOn)||(duty))
-        {   // decrement counters
-            if(timeOn)
-                timeOn--;
-            duty--;
-        }
-
-        if(!duty)
-            _busy = 0; // duty cycle is done turn off busy flag
+{     
+    printf("Do PWM \r\n");  // Section 4 PWM @@@@@@@@@@@@@@@@@@@@@@@@
+    if(!_busy)
+    {
+        timeOn = onTime;    // load stage on time
+        duty = dutyCycle;   // 10s duty
     }
+
+    if(global.pwm_on)  // are we in PWM mode
+    {   
+        _busy = 1;  // yes, set busy flag so we can finish a complete duty cycle
+    }
+
+    if(timeOn)
+    {
+        STAGE1_SetHigh();
+    }
+
+    if((!timeOn)&&(duty))
+    {
+        STAGE1_SetLow();
+    }
+
+    if((timeOn)||(duty))
+    {   // decrement counters
+        if(timeOn)
+            timeOn--;
+        duty--;
+    }
+
+    if(!duty)
+        _busy = 0; // duty cycle is done turn off busy flag  
 }
 //######################## END TESTING AREA ####################################
 
@@ -451,68 +450,61 @@ void PWMduty(void)
 ********************************************************************/
 void controlTasks(void)
 {     
-    static uint32_t  lastPIDTime=0;
-    uint32_t CurrentTime=c_millis();
+    static uint32_t lastPIDTime = 0;
+    uint32_t CurrentTime = c_millis();
     const float TEMP_DIFF_WITHIN_2_DEGREES = 2.0;
-    static uint8_t Tcalc;
+    const uint8_t TEMP_WITHIN_10_DEGREES = 10;
+    static uint8_t Tcalc, spDiff; // used in (setpoint - boiler output temp)
     Zone1 = config.temps[ZONE1].zoneSetPointTemp; // copy zone 1 set point for debugging
     
     if(global.inTestMode == false)
     {           
         if(!pin.eheat) //E Heat not active, normal control
         {
-//            printf("controlTask start 0 \r\n"); // section 0 @@@@@@@@@
             updateThermistors(); 
             updateGasBoiler(global.gasboilerenabled);
             pid.setpoint = updateSystemSetpoint();
             updateWarmWeather();
-  /*\/\/\/\/\/\/\/ New Section JH \/\/\/\/\/\/\/\/\\/\/\/\*/
 
-                if((ms10_counter - previous10ms) >= 100)
-                {
-                    onTime = PIcalc();
-                    previous10ms = ms10_counter;
-                    Tcalc = spCalc();
-                    test = 0;
-                }
-              //end of new section
-     /*&&&&&&&&&&&&& This is the old section &&&&&&&&&&&&&&&&&&*/
-//            pid.input = status.supplyTemp;
-//            if(global.SupplySensorOk == true)
-//            {   
-//                if((CurrentTime-lastPIDTime)>=16)
-//                {
-//                    PIDCompute(&pid);     
-//                    lastPIDTime=CurrentTime;
-//                }    
-//            }
-//            else
-//            {
-//                pid.output = 00.0;
-//            }
-     /*&&&&&&&&&&&&&& end of old section &&&&&&&&&&&&&&&&&&&&&&&&&&&*/
+            if((ms10_counter - previous10ms) >= 100)
+            {
+                onTime = PIcalc();
+                previous10ms = ms10_counter;
+                Tcalc = spCalc();
+                test = 0;   // delete after testing
+            } //end of new section
+              
             test = 1;   // delete after testing
-// This section is only run if the following is true. dualfuel = electric, W1 or W2
-// are active, high limits are inactive, LMC is active, pump 1 & 2 prepurge is done,
-// warm weather is off.
+            
+/***************************************************************************
+ *                           EMB-M SECTION
+ *                        HANDLES PWM SERVICES
+ *          This section is only run if the following is true. 
+ * dualfuel = electric, W1 or W2 are active, high limits are inactive, 
+ * LMC is active, pump 1 & 2 prepurge is done, warm weather is off.
+ ***************************************************************************/
+        if(global.boilerModel == EMB_M)
+        {
+            spDiff = spCalc();  // subtract ST temp from setpoint
             if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) 
                 && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone || global.pump2prepurgedone) && (status.warmwxactivated == OFF))
-            {    // control task section 1
-                if((global.boilerModel == EMB_M)&&(!global.pwm_on)) // This section is for model EMB_M
+            {    // control 1
+                if((global.boilerModel == EMB_M)&&(!global.pwm_on) && (spDiff)) // This section is for model EMB_M
                 {
                     if(!outputs.stg2)
-                        printf("stage2 ON control 1 \r\n"); //control task section 1 @@@@@@@@
+                        printf("stage2 ON control 1 \r\n"); //control 1 @@@@@@@@
                     STAGE2_SetHigh();
                     outputs.stg2 = ON;
+                    
     // subtract setpoint from supply temp, if the result is greater than 2.0 and
     // PWM is INACTIVE turn stage 1 on full
-                    if(((config.temps[ZONE1].zoneSetPointTemp - status.supplyTemp) >= TEMP_DIFF_WITHIN_2_DEGREES) && (!global.pwm_on))
+                    if((spDiff >= TEMP_WITHIN_10_DEGREES) && (!global.pwm_on))
                     {   
                         if((stg1_on_delay == 0)&&(outputs.stg1 == OFF))
                             stg1_on_delay = c_millis();
     
                         if((c_millis() - stg1_on_delay) >= 5000)
-                        {   // wait 5 seconds then turn on stage 2
+                        {   // wait 5 seconds then turn on stage 1
                             if(!outputs.stg1)
                                 printf("stage1 ON control 1 after delay \r\n"); // @@@@@@@
                             STAGE1_SetHigh();
@@ -520,28 +512,48 @@ void controlTasks(void)
                             stg1_on_delay = 0;  // reset counter
                         }  
                     }
-//                    else if(((config.temps[ZONE1].zoneSetPointTemp - status.supplyTemp) >= TEMP_DIFF_WITHIN_2_DEGREES) && (global.pwm_on))
-                    else if(global.pwm_on)
+                    else if((spDiff < TEMP_WITHIN_10_DEGREES) && (!global.pwm_on))
                     {
-                        PWMduty();  // go handle PWM duties
+                        global.pwm_on = ACTIVE;  // turn on PWM
                     }
-                }  // end of EMB-M section   
-                
-                if(global.boilerModel == EMB_R) // This section is for model EMB_R
-                {
-                    // TODO: put boiler relay model here 1/15/25
-                }
-            }  
-            else  // no w in or hi-limit open or LMC active or dual fuel mode active
-            {     // or a prepurge is happening or warm air is active
-                if((outputs.stg1)||(outputs.stg2))
-                {
-                    printf("control section 1 stages off \r\n"); //@@@@@@@@@@@@
-                    STGS_Off(); // something is wrong turn off stages.
-                }
-            } 
-        }
-        else // E jumper is in active position
+                }    
+                    if((spDiff < TEMP_WITHIN_10_DEGREES) && (global.pwm_on))  // stage 1 is now using PWM 
+                    {
+                        if((ms10_counter - PWM_10ms) >= 100)
+                        {
+                            PWM_10ms = ms10_counter;
+                            PWMduty();  // go handle PWM duties
+                        }
+                        
+                        spDiff = spCalc();  // subtract ST temp from setpoint
+                        if(spDiff == 0)
+                        {
+                            global.pwm_on = INACTIVE;  // turn off PWM
+                            STGS_Off();
+                        }
+                    }
+                   
+            }
+        } // end of EMB-M section
+            
+/*******************************************************************************
+ *                          EMB-R SECTION                   
+ ******************************************************************************/                
+//            if(global.boilerModel == EMB_R) // This section is for model EMB_R
+//            {
+//                // TODO: put boiler relay model here 1/15/25
+//            }
+//      }  
+//            else  // no w in or hi-limit open or LMC active or dual fuel mode active
+//            {     // or a prepurge is happening or warm air is active
+//                if((outputs.stg1)||(outputs.stg2))
+//                {
+//                    printf("control section 1 stages off \r\n"); //@@@@@@@@@@@@
+//                    STGS_Off(); // something is wrong turn off stages.
+//                }
+//            } 
+        }  // TODO: a different system will have to be use for the E jumper active section
+        else //********* E JUMPER IS IN ACTIVE POSITION *************
         {   // control section 2
             printf("E jumper active control 2\r\n"); // control section 2 @@@@@@@
             updateThermistors();
@@ -556,7 +568,7 @@ void controlTasks(void)
             config.temps[ZONE2].zoneSetPointTemp = 180.0;
             test = 6; // delete after testing
             if(pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE && pin.lmcsw == ACTIVE)
-            {        
+            { // S2        
                 ZONEPUMP_IsCommanded(ZONE1, ACTIVE); // turn on pumps
                 ZONEPUMP_IsCommanded(ZONE2, ACTIVE);
                 if(status.supplyTemp>=pid.setpoint)
@@ -573,7 +585,10 @@ void controlTasks(void)
 //                        {
 //                            manSSR(i, 0);         
 //                            ssr.element[i].isstaging = 0; 
-//                        } 
+//                         }
+//                }
+//            }
+                
                 }
                 else  // temp is good
                 {
@@ -623,18 +638,18 @@ void controlTasks(void)
 //                            }
 //                    }
 //                }
-            }
-//            }
+            }  //S2
+//            } 
             if(pin.autohighlimit == ACTIVE || pin.manhighlimit == ACTIVE || pin.lmcsw == INACTIVE)
             {   // one of the hi-limits is open or LMC is open 
                 printf("E active error control 2 \r\n"); // control section 2 @@@@@@
-                pid.output = 0.0;
-                updateStagePWMDuties(pid.output);
+//                pid.output = 0.0;
+//                updateStagePWMDuties(pid.output);
                 STGS_Off(); 
 
 //                int i;
 //                for(i = 0; i < 2; i++)
-//                {
+//                  {
 //                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
 //                    {
 //                        STGS_Off();
@@ -644,8 +659,8 @@ void controlTasks(void)
 //                        manSSR(i, 0);
 //                        ssr.element[i].isstaging = 0;
 //                    }
-//                }
-            }
+//                  } // end of for(i = 0; i < 2; i++)
+             }
         } // end of E active section 
     } // end of if(not in test mode)
     else
@@ -654,7 +669,7 @@ void controlTasks(void)
     } 
 }  // END of controlTasks
 
-/*********************************************************************
+/***********************************************************************
 * Function: void millis_isr(void)
 *
 * Overview: TMR2 interrupt service routine refresh c_millis
@@ -664,7 +679,7 @@ void controlTasks(void)
 * Input:  None
 *
 * Output: None
-********************************************************************/
+************************************************************************/
 void c_millis_isr(void)
 {
     global.milliseconds++;
@@ -821,8 +836,8 @@ static void updateGasBoiler(bool gasEnabled)
 void adc_isr(void)
 {    
     ms10_counter++; // 10ms counter it increments when ADC ISR is called
-    if(Start_time)  // when timer is loaded start decrementing
-        Start_time--;
+//    if(Start_time)  // when timer is loaded start decrementing
+//        Start_time--;
     ADC1_SoftwareTriggerDisable(); 
 }
 
