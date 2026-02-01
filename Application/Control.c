@@ -897,8 +897,7 @@ void updateThermistors(void)
 //        DEBUG_PRINT("2ST = %.1f ?F ", config.temps[ZONE2].zoneSetPointTemp);
 //        DEBUG_PRINT("SP = %.2f ?F ", pid.setpoint);
 //        DEBUG_PRINT("PID = %.2f% \r\n", pid.output);
-//        DEBUG_PRINT("T,%.1f,%.1f,%u\r\n", status.supplyTemp, status.outsideTemp, status.onTime);
-        //DEBUG_PRINT("T,%.1f,%.1f\r\n", status.supplyTemp, status.outsideTemp);
+//        TODO: put new print stuff here.
         lastSentTime = currentTime;   
     }
 }
