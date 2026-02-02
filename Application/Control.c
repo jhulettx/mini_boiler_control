@@ -66,7 +66,7 @@ static void modulatedTimeComplete(void);
 static void StartLEDSequence(void);
 static void updateGasBoiler(bool gasEnabled);
 //static void SwapPWMStage ();
-uint8_t updateStagePWMDuties(float pid_output);
+void updateStagePWMDuties(uint8_t onTime);
 void Stage1_SoftwarePWM_10s(uint32_t ms10_counter);
 uint8_t spCalc(void); //
 
@@ -103,21 +103,25 @@ static uint32_t stg1_on_delay = 0;
 //static uint32_t powerled_toggle_time = 0;
 
 //static unsigned long int  mLastSwapTimeMs = 0;
-static uint32_t Start_time = 0; // delay timer  
+//static uint32_t Start_time = 0; // delay timer  
 //static uint32_t wait_time = 0;  // timer to delay stage 2 activation
+static uint8_t Tcalc, spDiff;  // used in (setpoint - boiler output temp)
 static uint32_t ms10_counter;  // for counting 10 milliseconds, increments every 10ms
 static uint32_t previous10ms;  // previous value of ms10_counter
 static uint32_t PWM_10ms;      // holds previous value of ms10_counter used in PWM
+static uint8_t timeOn = 0;     // how long the stage stays on
+const uint8_t TEMP_DIFF_WITHIN_2_DEGREES = 2;
+const uint8_t TEMP_WITHIN_8_DEGREES = 8;
+const uint8_t TEMP_WITHIN_10_DEGREES = 10;
 bool _busy;  // 1 = we are doing a pwm cycle
-static uint8_t timeOn = 0; // how long the stage stays on
 uint8_t duty = 0;   // duty cycle timer
 uint8_t onTime = 0; // PWM on time
 uint8_t test; // for testing code delete after testing
 uint8_t Zone1; // used for debugging zone 1 set point
 
-typedef enum {
-    STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
-} SwapState_t;
+//typedef enum {
+//    STG1_PWM_STG2_STAGE, STG2_PWM_STG1_STAGE
+//} SwapState_t;
 
 //static SwapState_t mLastSwapState = STG1_PWM_STG2_STAGE;
 
@@ -140,26 +144,26 @@ void initializeElementTypes(void)
         switch(getModelType(model.modelName))
         {
             case EMB_R:
-                ppsMapping(STG1, _OUTPUT, _STAGE); //_STAGE
-                ppsMapping(STG2, _OUTPUT, _STAGE); //_STAGE
-                ssr.element[i].elementenabled = 1; // enable the stage
-                ssr.element[i].elementCtrlType = _STAGE; //Mechanical type
+                //ppsMapping(STG1, _OUTPUT, _STAGE); //_STAGE
+                //ppsMapping(STG2, _OUTPUT, _STAGE); //_STAGE
+//                ssr.element[i].elementenabled = 1; // enable the stage
+//                ssr.element[i].elementCtrlType = _STAGE; //Mechanical type
                 ssr.element[i].stageupdelaycounter = STAGEUP_DELAY_MS; // 20s
                 ssr.element[i].stagedowndelaycounter = STAGEDOWN_DELAY_MS; // 5s
                 global.boilerModelSelected = EMB_R;
                 break;
             case EMB_M:
-                ppsMapping(STG1, _OUTPUT, _PWM); //_PWM   
-                ppsMapping(STG2, _OUTPUT, _PWM); //_PWM
-                ssr.element[i].elementenabled = 1; // enable the stage
-                ssr.element[i].elementCtrlType = _PWM; //SSR type
+                //ppsMapping(STG1, _OUTPUT, _PWM); //_PWM   
+                //ppsMapping(STG2, _OUTPUT, _PWM); //_PWM
+//                ssr.element[i].elementenabled = 1; // enable the stage
+//                ssr.element[i].elementCtrlType = _PWM; //SSR type
                 global.boilerModelSelected = EMB_M;
                 break;
             default:
-                ppsMapping(STG1, _OUTPUT, _STAGE); //_STAGE
-                ppsMapping(STG2, _OUTPUT, _STAGE); //_STAGE 
-                ssr.element[i].elementenabled = 1; // enable the stage
-                ssr.element[i].elementCtrlType = _STAGE; //Mechanical type
+                //ppsMapping(STG1, _OUTPUT, _STAGE); //_STAGE
+                //ppsMapping(STG2, _OUTPUT, _STAGE); //_STAGE 
+                //ssr.element[i].elementenabled = 1; // enable the stage
+                //ssr.element[i].elementCtrlType = _STAGE; //Mechanical type
                 ssr.element[i].stageupdelaycounter = STAGEUP_DELAY_MS; // 20s
                 ssr.element[i].stagedowndelaycounter = STAGEDOWN_DELAY_MS; // 5s
                 global.boilerModelSelected = EMB_R;
@@ -167,120 +171,6 @@ void initializeElementTypes(void)
         }   
     }
 }
-
-// set up stages for PWM or relay type input
-//static void SwapPWMStage( SwapState_t swapState )
-//{   
-//    switch ( swapState )
-//    {
-//        case STG1_PWM_STG2_STAGE:
-//            ppsMapping(STG1, _OUTPUT, _PWM); //_PWM  
-//            ppsMapping(STG2, _OUTPUT, _STAGE); //_PWM
-//
-//            ssr.element[0].elementenabled = 1;
-//            ssr.element[0].elementCtrlType = _PWM; //SSR type
-//
-//            ssr.element[1].elementenabled = 1;
-//            ssr.element[1].elementCtrlType = _STAGE; //SSR type
-//            
-//            break;
-//        case STG2_PWM_STG1_STAGE:
-//            ppsMapping(STG1, _OUTPUT, _STAGE); //_PWM 
-//            ppsMapping(STG2, _OUTPUT, _PWM); //_PWM  
-//
-//            ssr.element[0].elementenabled = 1;
-//            ssr.element[0].elementCtrlType = _STAGE; //SSR type
-//
-//            ssr.element[1].elementenabled = 1;
-//            ssr.element[1].elementCtrlType = _PWM; //SSR type
-//            
-//            break;
-//    }
-//    
-//    mLastSwapTimeMs = c_millis();
-//    global.boilerModelSelected = EMB_M;
-//}
-
-//! Timebase swap, use SwapPWMStage().
-//static void SwapManager()
-//{
-//    mLastSwapState = (STG2_PWM_STG1_STAGE == mLastSwapState) ? STG1_PWM_STG2_STAGE : STG2_PWM_STG1_STAGE;
-//    SwapPWMStage( mLastSwapState );    
-//}
-
-/*********************************************************************
-* Function: void updateStagePWMDuties(float pid_output)
-* Modified by: Jeff H
-* Overview: Update the duty cycle
-*
-* PreCondition: None
-*
-* Input:  None
-*
-* Output: None
-********************************************************************/
-uint8_t updateStagePWMDuties(float pid_output)
-{
-    // Low-pass filter on the duty command ---
-    // Choose a time constant tau and a sample time Ts (PID Writes here every 16ms).
-    // alpha = Ts / (tau_s + Ts);
-//    static float duty_smooth = 0.0f;
-//    const float Ts = 0.016f;       // 16ms typical "old value"
-//    const float Ts = 1.0f;       // 1 second #this could be wrong#
-//    const float tau_s = 1.0f;    // 0.5s smoothing; increase for slower response
-//    const float alpha = Ts / (tau_s + Ts);
-//    
-//    // Clamp incoming PID output to 0..100 just in case
-//    if(pid_output < 0.0f) pid_output = 0.0f;
-//    if(pid_output > 100.0f) pid_output = 100.0f;
-    
-    // One-pole IIR: y[k] = y[k-1] + alpha*(u[k] - y[k-1])
-//    duty_smooth += alpha * (pid_output - duty_smooth);
-    
-    // Snap and convert to 0..10 seconds ON
-//    uint8_t percent10  = round_to_nearest_10_percent(duty_smooth);
-//    uint8_t on_seconds = percent10_to_on_seconds(percent10);
-//    
-//    return on_seconds;
-    
-    // --- Convert filtered % into 16-bit duty cycle ---
-//    uint16_t duty = (uint16_t)((duty_smooth * 65535.0f) / 100.0f);
-
-//    for (int i = 0; i < 2; i++)
-//    {
-//        if (ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-//        {
-//            if (i == 0)
-//            {
-//                stg1_duty = duty;
-//                STG_SetPWMDutyToElement0(stg1_duty);  
-//            }
-//            else
-//            {
-//                stg2_duty = duty;
-//                STG_SetPWMDutyToElement1(stg2_duty);  
-//            }
-//        }
-//    }
-}
-
-/*****************New 1/11/26 *************************************************/
-//static inline uint8_t round_to_nearest_10_percent(float x)
-//{
-//    // Clamp
-//    if (x <= 0.0f)   return 0;
-//    if (x >= 100.0f) return 100;
-//
-//    // Nearest 10: add 5 then truncate, then snap to multiple of 10
-//    int v = (int)(x + 5.0f);
-//    v = (v / 10) * 10;
-//
-//    // Safety clamp
-//    if (v < 0)   v = 0;
-//    if (v > 100) v = 100;
-//
-//    return (uint8_t)v; // {0,10,...,100}
-//}
 
 /******************New 1/21/26 ***********************************************/
 /**
@@ -373,36 +263,83 @@ void StartLEDSequence(void)
     }  
 }
 
-/* ## TESTING GET PWM ON TIME: delete after testing ##*/
-void testing(void)
-{    
-    if((pin.w1_stat || pin.w2_stat))
+/*********************************************************************
+* Function: void updateStagePWMDuties(float pid_output)
+* Overview: Update the duty cycle
+*
+* PreCondition: None
+*
+* Input:  None
+*
+* Output: None
+********************************************************************/
+void updateStagePWMDuties(uint8_t onTime)
+{
+    //(PI Writes here every second).
+    test = 3; // delete after testing
+  spDiff = spCalc();  // subtract ST temp from setpoint
+    if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && 
+        (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) && 
+        (pin.lmcsw == ACTIVE) && 
+        (global.pump1prepurgedone || global.pump2prepurgedone) && 
+        (status.warmwxactivated == OFF))
     {
-        if((ms10_counter - previous10ms) >= 100)
+//        if((global.boilerModel == EMB_M)&&(!global.pwm_on) && (spDiff)) 
+        if(spDiff >= TEMP_WITHIN_10_DEGREES)
         {
-//            PIDCompute(&pid); 
-//            status.one_second = ON;
-//            pid.output = 50.00;
-//            onTime = updateStagePWMDuties(pid.output);
-            updateThermistors(); // for testing
-            test = 1;
-            onTime = PIcalc();
-//            Stage1_SoftwarePWM_10s(onTime);
-//            uint8_t sec_in_window = (uint8_t)((ms10_counter / 100u) % 10u); // 0..9
-//            bool on = (sec_in_window < g_on_seconds_cmd); // 0..10 maps nicely
-            previous10ms = ms10_counter;
-            PWMduty();  // go handle PWM duties
+            test = 0;  // delete after testing
+            if(!outputs.stg2)
+            {
+               // printf("stage2 ON: update stage \r\n"); // update stage PWM @@@@@@@@
+                STAGE2_SetHigh();
+                outputs.stg2 = ON;
+            }
+            
+            if((stg1_on_delay == 0)&&(outputs.stg1 == OFF))
+            {
+                stg1_on_delay = c_millis(); // if stage 1 delay is empty load it
+            }
+            
+            if((c_millis() - stg1_on_delay) >= 5000)
+            {   // wait 5 seconds then turn on stage 1
+                if(!outputs.stg1)
+                {
+                    //printf("stage1 ON after delay; update stage\r\n"); // @@@@@@@ delete after testing
+                    STAGE1_SetHigh();
+                    outputs.stg1 = ON;
+                    PWMduty();
+                    stg1_on_delay = c_millis();
+                    //stg1_on_delay = 0;  // reset counter
+                }
+            }
         }
+        else if((spDiff < TEMP_WITHIN_10_DEGREES)||(spDiff > TEMP_WITHIN_8_DEGREES))
+        {
+            test = 4;
+            PWMduty(); // start PWM on stage 1
+//            if(outputs.stg2)
+//            {
+//                outputs.stg2 = OFF;
+//                STAGE2_SetLow();
+//                global.pwm_on = ACTIVE;   // activate PWM
+//                PWMduty(); // start PWM on stage 1
+//            }
+           //TODO: add section to turn off stage 2, < 8 degrees  
+        }
+    }
+    else
+    {
+        global.pwm_on = INACTIVE;  // turn off PWM
+        STGS_Off();
     }
 }
 
-//^^^^^^^^^^^^^^ PWM TESTING ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 /**
  * @brief set stage1 on / off % cycle, keep stage1 on until the counter = 0
  */
 void PWMduty(void)
 {     
-    printf("Do PWM \r\n");  // Section 4 PWM @@@@@@@@@@@@@@@@@@@@@@@@
+    printf("Do PWM \r\n");  // PWM @@@@@@@@@@@@@@@@@@@ delete after testing
     if(!_busy)
     {
         timeOn = onTime;    // load stage on time
@@ -452,9 +389,9 @@ void controlTasks(void)
 {     
     static uint32_t lastPIDTime = 0;
     uint32_t CurrentTime = c_millis();
-    const float TEMP_DIFF_WITHIN_2_DEGREES = 2.0;
-    const uint8_t TEMP_WITHIN_10_DEGREES = 10;
-    static uint8_t Tcalc, spDiff; // used in (setpoint - boiler output temp)
+//    const uint8_t TEMP_DIFF_WITHIN_2_DEGREES = 2;
+//    const uint8_t TEMP_WITHIN_10_DEGREES = 10;
+//    static uint8_t Tcalc, spDiff; // used in (setpoint - boiler output temp)
     Zone1 = config.temps[ZONE1].zoneSetPointTemp; // copy zone 1 set point for debugging
     
     if(global.inTestMode == false)
@@ -471,10 +408,14 @@ void controlTasks(void)
                 onTime = PIcalc();
                 previous10ms = ms10_counter;
                 Tcalc = spCalc();
-                test = 0;   // delete after testing
-            } //end of new section
-              
+            }   
             test = 1;   // delete after testing
+            if(global.boilerModel == EMB_M)
+            {
+                updateStagePWMDuties(onTime);
+                test = 2;
+                return;
+            }
             
 /***************************************************************************
  *                           EMB-M SECTION
@@ -486,13 +427,17 @@ void controlTasks(void)
         if(global.boilerModel == EMB_M)
         {
             spDiff = spCalc();  // subtract ST temp from setpoint
-            if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) 
-                && (pin.lmcsw == ACTIVE) && (global.pump1prepurgedone || global.pump2prepurgedone) && (status.warmwxactivated == OFF))
+            if((!pin.dualfuel) && (pin.w1_stat || pin.w2_stat) && 
+                (pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE) && 
+                (pin.lmcsw == ACTIVE) && 
+                (global.pump1prepurgedone || global.pump2prepurgedone) && 
+                (status.warmwxactivated == OFF))
             {    // control 1
                 if((global.boilerModel == EMB_M)&&(!global.pwm_on) && (spDiff)) // This section is for model EMB_M
                 {
+                    test = 0;
                     if(!outputs.stg2)
-                        printf("stage2 ON control 1 \r\n"); //control 1 @@@@@@@@
+                        printf("stage2 ON EMB_M \r\n"); //control 1 @@@@@@@@
                     STAGE2_SetHigh();
                     outputs.stg2 = ON;
                     
@@ -506,7 +451,7 @@ void controlTasks(void)
                         if((c_millis() - stg1_on_delay) >= 5000)
                         {   // wait 5 seconds then turn on stage 1
                             if(!outputs.stg1)
-                                printf("stage1 ON control 1 after delay \r\n"); // @@@@@@@
+                                printf("stage1 ON EMB_M after delay \r\n"); // @@@@@@@
                             STAGE1_SetHigh();
                             outputs.stg1 = ON;
                             stg1_on_delay = 0;  // reset counter
@@ -531,8 +476,12 @@ void controlTasks(void)
                             global.pwm_on = INACTIVE;  // turn off PWM
                             STGS_Off();
                         }
-                    }
-                   
+                    }  
+            }
+            else
+            {
+                global.pwm_on = INACTIVE;  // turn off PWM
+                STGS_Off();
             }
         } // end of EMB-M section
             
@@ -564,35 +513,20 @@ void controlTasks(void)
                 lastPIDTime=CurrentTime;
             }    
 
-            config.temps[ZONE1].zoneSetPointTemp = 180.0;
-            config.temps[ZONE2].zoneSetPointTemp = 180.0;
+            config.temps[ZONE1].zoneSetPointTemp = 170.0;
+            config.temps[ZONE2].zoneSetPointTemp = 170.0;
             test = 6; // delete after testing
             if(pin.autohighlimit == INACTIVE && pin.manhighlimit == INACTIVE && pin.lmcsw == ACTIVE)
             { // S2        
                 ZONEPUMP_IsCommanded(ZONE1, ACTIVE); // turn on pumps
                 ZONEPUMP_IsCommanded(ZONE2, ACTIVE);
-                if(status.supplyTemp>=pid.setpoint)
+                if(status.supplyTemp >= config.temps[ZONE1].zoneSetPointTemp) 
                 {   // if the tank outlet is higher than the set point, kill stages
-                    pid.output=0.0;
-                    updateStagePWMDuties(pid.output);
-//                    for(int i=0;i<2;i++)
-//                    {
-//                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-//                        {
-                            STGS_Off();
-//                        }
-//                        if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE) 
-//                        {
-//                            manSSR(i, 0);         
-//                            ssr.element[i].isstaging = 0; 
-//                         }
-//                }
-//            }
-                
+//                    updateStagePWMDuties(uint8_t onTime); 
+                    STGS_Off();                
                 }
                 else  // temp is good
                 {
-                    pid.output = 100.0;
                     STGS_On(); 
                 }
 //                int i;
@@ -642,25 +576,10 @@ void controlTasks(void)
 //            } 
             if(pin.autohighlimit == ACTIVE || pin.manhighlimit == ACTIVE || pin.lmcsw == INACTIVE)
             {   // one of the hi-limits is open or LMC is open 
-                printf("E active error control 2 \r\n"); // control section 2 @@@@@@
-//                pid.output = 0.0;
+                printf("E active error \r\n"); // E active @@@@@@ delete after testing
 //                updateStagePWMDuties(pid.output);
                 STGS_Off(); 
-
-//                int i;
-//                for(i = 0; i < 2; i++)
-//                  {
-//                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _PWM)
-//                    {
-//                        STGS_Off();
-//                    }
-//                    if(ssr.element[i].elementenabled && ssr.element[i].elementCtrlType == _STAGE)
-//                    {
-//                        manSSR(i, 0);
-//                        ssr.element[i].isstaging = 0;
-//                    }
-//                  } // end of for(i = 0; i < 2; i++)
-             }
+            }
         } // end of E active section 
     } // end of if(not in test mode)
     else

@@ -89,12 +89,12 @@ pinInputs_st pin;
 elementCtrl_st ssr;
 extern PythonUART pyuart;
 
-void PIDSetup(void){ 
-    pid.setpoint = 90.0;
-    pid.sampleTime = 1.0; 
-    pid.mode = AUTOMATIC; 
-    pid.controllerDirection = DIRECT;
-}
+//void PIDSetup(void){ 
+//    pid.setpoint = 90.0;
+//    pid.sampleTime = 1.0; 
+//    pid.mode = AUTOMATIC; 
+//    pid.controllerDirection = DIRECT;
+//}
 
 /**************************************************************
                          Main application
@@ -139,8 +139,8 @@ int main(void)
     initializeElementTypes();
     //ReadInputs(); // go read inputs, set flags and LEDs accordinglReadZone1TempeadSw1();  // get heat set point 
      
-    PIDInit(&pid, 5, 0.06, 2, 1.0, 0.0, 100.0, AUTOMATIC, DIRECT); //new faster response PID gain
-    PIDSetup();
+//    PIDInit(&pid, 5, 0.06, 2, 1.0, 0.0, 100.0, AUTOMATIC, DIRECT); //new faster response PID gain
+//    PIDSetup();
 
     TMR2_SetInterruptHandler(c_millis_isr);
     
@@ -150,7 +150,6 @@ int main(void)
     while (1)
     {   
         controlTasks(); //Main control loop
-//        testing(); // ## delete after testing ##
         ClrWdt();  // Clear Watch dog
         
         if(global.boilerModelSelected != global.boilerModel)
