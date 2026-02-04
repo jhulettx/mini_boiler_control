@@ -232,7 +232,7 @@ void controlInitialize(void)
 //    TIMER_RequestTick(&StageElements, 1);  // turn stages on/off as needed
 //    TIMER_RequestTick(&updateSysErrors, 1);
     TIMER_RequestTick(&debounceISR, 1);
-    TIMER_RequestTick(&status_led, 1);
+    TIMER_RequestTick(&status_led, 1);  // power on LED
     TIMER_RequestTick(&pumpPrePurge, 1);
     TIMER_RequestTick(&pumpPostPurge, 1);
     TIMER_RequestTick(&pumpExercise, 1);
@@ -317,14 +317,15 @@ void updateStagePWMDuties(uint8_t onTime)
         {
             test = 4;
             PWMduty(); // start PWM on stage 1
-//            if(outputs.stg2)
-//            {
-//                outputs.stg2 = OFF;
-//                STAGE2_SetLow();
-//                global.pwm_on = ACTIVE;   // activate PWM
-//                PWMduty(); // start PWM on stage 1
-//            }
-           //TODO: add section to turn off stage 2, < 8 degrees  
+        }
+        else if(spDiff < TEMP_WITHIN_8_DEGREES)
+        {
+            if(outputs.stg2)
+            {
+                outputs.stg2 = OFF;
+                STAGE2_SetLow();
+            }
+            PWMduty();
         }
     }
     else
@@ -339,7 +340,7 @@ void updateStagePWMDuties(uint8_t onTime)
  */
 void PWMduty(void)
 {     
-    printf("Do PWM \r\n");  // PWM @@@@@@@@@@@@@@@@@@@ delete after testing
+    printf("I am in PWM \r\n");  // PWM @@@@@@@@@@@@@@@@@@@ delete after testing
     if(!_busy)
     {
         timeOn = onTime;    // load stage on time
@@ -371,7 +372,6 @@ void PWMduty(void)
     if(!duty)
         _busy = 0; // duty cycle is done turn off busy flag  
 }
-//######################## END TESTING AREA ####################################
 
 /*********************************************************************
 * Function: void controlTasks(void)
@@ -413,7 +413,7 @@ void controlTasks(void)
             if(global.boilerModel == EMB_M)
             {
                 updateStagePWMDuties(onTime);
-                test = 2;
+                test = 2; // delete after testing
                 return;
             }
             
@@ -504,13 +504,13 @@ void controlTasks(void)
         }  // TODO: a different system will have to be use for the E jumper active section
         else //********* E JUMPER IS IN ACTIVE POSITION *************
         {   // control section 2
-            printf("E jumper active control 2\r\n"); // control section 2 @@@@@@@
+            printf("E jumper active control 2\r\n"); // E jumper active @@@@@@@ delete after testing
             updateThermistors();
             
             if((CurrentTime - lastPIDTime) >= 500)
             {   
                 EL_LED_Toggle();
-                lastPIDTime=CurrentTime;
+                lastPIDTime = CurrentTime;
             }    
 
             config.temps[ZONE1].zoneSetPointTemp = 170.0;

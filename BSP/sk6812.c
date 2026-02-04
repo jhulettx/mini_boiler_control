@@ -222,7 +222,8 @@ void SK6812B_SetLED(uint8_t SelectedLED, uint32_t Color)
 }
 
 // Define the non-blocking fade function
-void fadeColor(uint32_t color, uint16_t duration) {
+void fadeColor(uint32_t color, uint16_t duration) 
+{
   // Calculate the step size for the brightness level based on the duration
   uint16_t numSteps = duration / FADE_STEP_MS;
   uint16_t stepSize = (MAX_BRIGHTNESS - MIN_BRIGHTNESS) / numSteps;
